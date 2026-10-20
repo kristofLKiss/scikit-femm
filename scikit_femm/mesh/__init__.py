@@ -10,3 +10,4 @@ from .conforming import (
     ConformingInterface, FieldTraces, FluxBalance, InterfaceQuadrature,
     build_conforming_interface,
 )
+from .nonconforming import StationaryInterface, build_stationary_interface
