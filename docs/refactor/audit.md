@@ -5,8 +5,9 @@
 The full original working tree, including all `src/` modules, examples,
 TEAM36.pdf, and initial WP0 records, was captured before migration in local
 commit `fd54099` (`Preserve legacy implementation and WP0 audit`). The WP0.5
-migration was checkpointed before the current `work/wp1-geometry` branch; WP1
-checkpoints are local and none have been pushed. The preservation commit is
+migration and accepted WP1 were checkpointed before the current
+`work/wp2-interfaces` branch. All checkpoints are local and none have been
+pushed. The preservation commit is
 the point of recovery for the complete unmodified original implementation.
 
 This audit accounts for every Python source file in the migrated package,
@@ -180,3 +181,31 @@ No tracked source files were deleted. No external repository was modified.
 The tests check the default material path and representative opt-in paths, not
 all legacy geometry combinations. The complete current test results and mesh
 tolerance assumptions are recorded in `baseline.md`.
+
+## WP2 conforming stage: source audit and per-file changes
+
+WP2 adds an opt-in observation layer around existing shared topology. No
+production physics, MeshPolicy implementation, benchmark data or existing
+test was edited. There are no moved or deleted tracked files. Before the
+implementation, the accepted suite passed 14 cases; after it, 43 cases pass
+(29 new), including analytical patches and refinement. No coupling equations
+for independent meshes or moving air gaps were implemented. The method
+comparison and proposed mortar formulation await the owner's decision.
+
+| Path | Class / modification and purpose | Importers, reachable behavior and evidence | Remaining risks |
+|---|---|---|---|
+| `scikit_femm/mesh/interface.py` | KEEP; new generator-independent interface kinds, two-sided domain/mesh/frame/facet/node/DOF metadata, geometric trace protocol and polyline implementation, explicit metric and mapping descriptors | Exported by `mesh`; consumed by conforming adapter and new tests. Validates immutable local IDs, chart geometry, scalar phase and planar/axisymmetric measures. | Stationary/moving kinds are descriptors only. Analytic circular geometry is protocol-tested, not an air-gap solver. Legacy package import still loads the existing Gmsh facade. |
+| `scikit_femm/mesh/conforming.py` | KEEP; new exact-adjacency adapter, deterministic components and side IDs, common quadrature, sparse trace observation matrices, scalar/complex field and caller-supplied outward-flux diagnostics | Used by new tests via `mesh` exports. 29 tests cover H1 traces, orientation, high order, multiple/closed traces, quads and Gmsh physical material groups. Matrices and global unknown counts remain unchanged. | Straight-sided scalar H1 geometry only; no vector/DG/curved adapter. Rebuild after changing mesh or FE space. Physical flux interpretation belongs to the caller. |
+| `scikit_femm/mesh/__init__.py` | KEEP; adds explicit public exports for interface descriptors and conforming observation API | Preserves existing facade imports; full 43-case suite passes. No constructor or prior export was removed. | Existing eager Gmsh/native dependency remains at package import. |
+| `tests/test_interfaces.py` | KEEP; new 29 parametrized cases for topology, geometry, continuity, real/complex planar and axisymmetric analytical patches, raw-flux convergence and Gmsh integration | 29 passed, 1 existing warning in 1.19 s. JUnit properties record patch errors and a three-level refinement study; all 14 pre-existing cases also pass. | Does not validate nonmatching variational equations, multiplier stability or rotor motion. |
+| `docs/refactor/wp2-interfaces.md` | KEEP; new three-use-case design, equations/assumptions, public API example, source review, method comparison and stationary mortar proposal | Created and checkpointed before implementation; reconciled after validation. The sources are primary papers, official scikit-fem docs and read-only local reference APIs. | Method tradeoffs are design assessments; empirical nonconforming conditioning/accuracy results await method selection and implementation. |
+| `docs/refactor/architecture.md` | REDESIGN; adds actual interface modules, dependency edges, public API and conforming/method-decision status | Cross-checked against new modules and their test consumers. | Future interface algorithms remain explicitly deferred. |
+| `docs/refactor/baseline.md` | KEEP; preserves prior reference outputs and appends current commands, measured patch errors, tolerances, refinement results and performance limits | Numbers extracted from the successful full-suite JUnit properties: 43 passed, 17 existing warnings in 2.87 s. | Timings are not controlled throughput measurements; prior full-resolution physics coverage gaps remain. |
+| `docs/refactor/roadmap.md` | KEEP; marks conforming stage complete and WP2 open at nonconforming selection gate; WP3 unstarted | Matches local design and implementation checkpoints. | WP2 is not represented as fully finished. |
+| `docs/refactor/audit.md` | KEEP; appends this per-file classification, evidence, motivations, supported reachability and risk record | Cross-checked against the WP1-to-WP2 Git name/status delta. | No external-consumer inventory beyond the existing accepted compatibility surface. |
+
+All source changes are confined to the target repository. Gmsh SDK 4.14.1 and
+meshio 5.3.5 were restored only as temporary test dependencies under `.wp2tmp`;
+they and the raw JUnit report are not tracked. The user-provided TEAM36
+Markdown/figures directory is untouched. Reference FEMM, Gmsh and scikit-fem
+files were read only; no reference implementation was copied or vendored.

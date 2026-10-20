@@ -1,6 +1,7 @@
 # WP2: mesh interfaces, conforming stage and coupling decision
 
-Status: design before implementation. The conforming stage is authorized.
+Status: conforming metadata, topology and scalar diagnostics implemented and
+validated. All 29 interface cases and 14 accepted baseline cases pass.
 Nonconforming coupling equations await presentation and owner selection of
 the method below. No WP3 work is included.
 
@@ -12,15 +13,17 @@ the method below. No WP3 work is included.
 | Stationary nonconforming | Independent mesh and DOF identifiers on the two sides | Coincident geometric traces with independently sampled parameters | Metadata contract and method comparison only. A common integration segmentation and an approved variational coupling will be needed. |
 | Future moving air gap | Independent rotor/stator traces, mesh IDs and frames; traces may lie at different radii | Angular parameter, offset, period and complex phase metadata | Reserve this representation; do not identify a finite air-gap band with a zero-thickness continuity interface. No motion equation, band element or torque formula is selected here. |
 
-`mesh/interface.py` will contain generator-independent descriptors:
+`mesh/interface.py` contains generator-independent descriptors:
 `MeshInterface`, `InterfaceKind`, `InterfaceSide`, `TraceGeometry`,
 `PolylineTrace`, `InterfaceMapping` and `InterfaceMetric`. Each side owns
 its domain, mesh and frame IDs, local facets/cells/nodes/trace DOFs and
 geometric trace components. Independent sides need not share node numbers,
 coordinates or discretization. A geometric trace protocol permits a later
-analytic circular trace without replacing the interface contract.
+analytic circular trace without replacing the interface contract. The
+protocol supplies position, directed unit tangent and the line Jacobian
+`ds/dparameter`, so an angular chart can carry its own geometric measure.
 
-`mesh/conforming.py` will bind a scikit-fem Basis to this metadata via
+`mesh/conforming.py` binds a scikit-fem Basis to this metadata via
 `build_conforming_interface`. Material subdomain membership and `mesh.f2t`
 determine true shared facets; coordinate proximity is never used to pair
 independent meshes. Disconnected components and closed loops are retained;
@@ -33,7 +36,40 @@ P1/P2 triangles and Q1/Q2 quads. Sparse trace evaluation matrices map the
 existing global DOFs to common physical quadrature points. These are
 observation operators, not coupling equations. The two trace maps must agree
 up to roundoff; discontinuous or vector-valued spaces fail explicitly.
-Rebuild the descriptor/adapter after changing the mesh or FE space.
+Rebuild the descriptor/adapter after changing the mesh or FE space. Default
+side IDs use `mesh_id/domain_id` and remain unchanged when side order is
+reversed. Callers should supply stable mesh/interface IDs in larger models.
+The legacy `mesh` package facade still eagerly imports its Gmsh-dependent
+problem constructors; the new metadata module itself neither queries Gmsh
+nor uses CAD tags. Removing that pre-existing import behavior is outside
+this interface change.
+
+### Conforming API example
+
+```python
+from skfem import Basis, ElementTriP2
+from scikit_femm.mesh import InterfaceMetric, build_conforming_interface
+
+# mesh.subdomains must contain the two nonoverlapping material groups.
+basis = Basis(mesh, ElementTriP2())
+interface = build_conforming_interface(
+    basis, "left", "right", interface_id="material-contact",
+    mesh_id="model-mesh", metric=InterfaceMetric(depth=0.01),
+)
+traces = interface.evaluate(global_solution)  # one existing global vector
+jump_norm = interface.l2_norm(traces.jump)
+# For thermal conductivity k0/k1; magnetic fluxes must be supplied from
+# their own formulation instead of assuming this diffusion expression.
+q0 = -k0 * (traces.gradients[0] * interface.quadrature.normals[0]).sum(axis=0)
+q1 = -k1 * (traces.gradients[1] * interface.quadrature.normals[1]).sum(axis=0)
+balance = interface.flux_balance(q0, q1)
+```
+
+The default quadrature integrates degree `2*p+1`: two p-order traces and a
+linear radial metric factor. The adapter checks agreement of the two sparse
+trace maps with a `128*float64-epsilon` roundoff budget. This check does not
+snap coordinates, identify new nodes or alter coefficients. Mapping phase
+validation allows a `32*epsilon` roundoff budget around unit modulus.
 
 ## Measures, complex fields and diagnostics
 
@@ -138,7 +174,7 @@ magnetic multiplier solver. [scikit-fem API](https://scikit-fem.readthedocs.io/e
 Read-only Gmsh reference: `gmsh/api/gmsh.py::model.getBoundary/getAdjacencies`;
 the new descriptor itself has no Gmsh dependency or tag assumption.
 
-## Planned acceptance checks
+## Completed conforming acceptance checks
 
 1. Recover shared triangle/quad interfaces from material subdomains; verify
    domain adjacency, components, edge orientation, normals, trace DOFs and
@@ -153,3 +189,14 @@ the new descriptor itself has no Gmsh dependency or tag assumption.
    output through the adapter, then run the accepted WP0.5/WP1 baseline suite.
 6. Record timing as test wall time only. No mesh fixtures or new runtime
    dependencies are required by the interface implementation.
+
+All six checks above have been executed. Additional cases cover P3/P4
+triangles, hierarchical Q3, distorted bilinear quads, shuffled cell ordering,
+multiple components, branching diagnostics and immutable metadata. Analytical
+and refinement measurements are recorded in `baseline.md`.
+
+Remaining scope: nonmatching intersection quadrature, a stable multiplier
+space, its rank/conditioning study and actual coupling matrices are not
+implemented. The moving descriptor is tested with two analytic circular
+trace implementations at distinct radii, frames and complex phase metadata;
+it does not simulate rotor motion or an air-gap band.

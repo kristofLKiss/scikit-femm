@@ -1,4 +1,4 @@
-# WP0/WP0.5 baseline and reproducibility record
+# Baseline and reproducibility record through WP2 conforming interfaces
 
 ## Environment
 
@@ -156,3 +156,97 @@ No performance benchmark was added; the recorded ~3 s is pytest wall time for
 the whole suite and must not be interpreted as solver or meshing throughput.
 No production equations, constitutive values, material tables, or TEAM36
 reference values were changed in WP1.
+
+## WP2 conforming interface validation
+
+The accepted suite was run before implementation: **14 passed, 17 warnings
+in 6.72 s**. After the conforming interface addition, without changing any
+existing test or reference value:
+
+```powershell
+python -m pytest tests/test_interfaces.py -q
+# 29 passed, 1 warning in 1.19 s
+python -m pytest -q --junitxml=.wp2tmp/wp2-results.xml -o junit_family=xunit1
+# 43 passed, 17 warnings in 2.87 s
+```
+
+No tests were skipped. The warning categories are unchanged. The official
+Gmsh 4.14.1 Windows SDK and meshio 5.3.5 were temporarily restored under the
+target repository to run these commands; no runtime dependencies or reference
+repositories were changed. Solver baseline coverage/limitations above remain
+in force. Temporary SDK/dependency and JUnit files are not committed.
+
+### Analytical patches and conservation
+
+Planar patch: `[0,2] x [0,1]`, material interface `x=1`, `k0=2`, `k1=5`,
+depth `0.4`. With unit boundary temperature difference, exact flux magnitude
+is `q=1/(1/k0+1/k1)` and the temperature is piecewise linear. P1/P2 and Q1/Q2
+meshes solve the unchanged production thermal form with exact Dirichlet data
+on the external boundary. Both real and `(1+2j)` amplitudes are tested.
+Axisymmetric patch: `r in [1,3]`, `z in [0,1]`, interface `z=0.5`, the same
+conductivities, amplitude `(1.7-0.3j)`, and exact axial flux magnitude
+`1/(0.5/k0+0.5/k1)`. Full-revolution interface area is `8*pi`. Complex
+amplitudes check scalar algebra and conjugate norms; they do not add a
+frequency-domain thermal formulation. Sparse direct solves use scikit-fem
+`condense`/`solve` (no iterative stopping tolerance).
+
+Worst errors measured from JUnit properties across these cases:
+
+| Metric | Planar (8 cases) | Axisymmetric (2 cases) | Acceptance |
+|---|---:|---:|---|
+| Maximum nodal solution error | `3.9721e-15` | `3.3766e-15` | `<1e-12` |
+| Weighted trace jump L2 | `8.2751e-17` | `0` | `<1e-12` |
+| Absolute integrated outward-flux sum | `5.6023e-15` | `4.6679e-14` | `<1e-12` planar; `<1e-10` axisymmetric |
+| Weighted normal-flux jump L2 | `1.2599e-14` | `9.3093e-14` | `<1e-11` planar; `<1e-10` axisymmetric |
+| Scaled free-DOF residual | `1.7036e-17` | not separately recorded | `<1e-13` planar |
+| Interface area absolute error | not separately recorded | `3.5528e-15` | relative `<1e-14` |
+
+The scaled free residual is `norm((K*U)[free]) / (norm(K.data)*norm(U))`.
+These patch tolerances allow floating-point assembly/direct-solve errors on
+small exactly representable fields. The adapter separately checks equality
+of scalar trace operators against `128*float64-epsilon`; it changes neither
+the coefficients nor the production stiffness. Assembly before and after
+constructing the interface is identical and global DOF count is unchanged.
+
+### Mesh refinement study
+
+On `[0,2] x [0,1]` with unit conductivity/depth and zero external Dirichlet
+conditions, use
+`u=(sin(pi*x/2)+0.3*sin(pi*x))*sin(pi*y)` and its exact `-Laplacian(u)` source.
+P1 triangles are refined uniformly, keeping the interface at `x=1`. The
+energy error below is the gradient error seminorm without a `1/2` factor.
+
+| n (nominal h=1/n) | L2 error | Energy error | Raw flux-jump L2 | Absolute signed flux sum |
+|---:|---:|---:|---:|---:|
+| 4 | `7.26030e-2` | `7.92956e-1` | `5.79060e-1` | `3.60043e-1` |
+| 8 | `1.89176e-2` | `4.03747e-1` | `3.26933e-1` | `1.92207e-1` |
+| 16 | `4.78084e-3` | `2.02812e-1` | `1.68585e-1` | `9.76550e-2` |
+
+Observed orders are approximately `1.94/1.98` in L2, `0.97/0.99` in energy
+and `0.82/0.96` in the raw one-sided flux jump. Tests require refinement error
+ratios greater than `3.0`, `1.8` and `1.6`, respectively, consistent with the
+expected asymptotic P1 orders. Algebraic trace jumps stay below `1e-12`.
+The nonzero raw gradient flux mismatch on a finite CG mesh is explicitly
+reported rather than treated as a redundant constraint to enforce.
+
+### Topology, compatibility and performance limits
+
+Tests additionally cover P3/P4 triangles, hierarchical Q3 traces, distorted
+bilinear quads, shuffled element ordering, reverse side ordering, deterministic
+side IDs, open/multiple/closed components, outward normals, exact polyline
+charts, immutable metadata, axis/per-radian measures, invalid domains and
+discontinuous/vector spaces. A Gmsh material-owned-policy case produces pure
+quads with 4 shared interface facets and 5 shared nodes/DOFs after physical
+material tagging. No saved mesh fixtures were added.
+
+The moving descriptor is only a contract test using two analytic circles at
+different radii and frames with angular offset/period/complex phase metadata.
+No rotor motion, nonmatching coupling, conservative transfer, multiplier solve
+or conditioning experiment is claimed. Curved mesh geometry, vector fields
+and branched interface graphs require dedicated adapters or explicit splitting.
+
+The 2.87 s measurement is suite wall time, not an interface scaling or solver
+performance benchmark; the before/after timings are not controlled comparisons.
+Trace operators are sparse observations of existing DOFs. Per-case memory and
+large-mesh scaling were not measured. Production magnetic/thermal forms,
+MeshPolicy and TEAM36 inputs remain byte-for-byte unchanged by WP2.

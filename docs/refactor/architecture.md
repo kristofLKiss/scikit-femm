@@ -1,4 +1,4 @@
-# Package architecture and WP1 geometry/mesh design
+# Package architecture through the WP2 conforming stage
 
 ## WP0.5 initial package layout (superseded in WP1)
 
@@ -89,6 +89,9 @@ graph TD
   tags --> mesh
   unstructured --> mesh
   transfinite --> mesh
+  descriptors[mesh.interface] --> conforming[mesh.conforming]
+  skfem[scikit-fem InteriorFacetBasis] --> conforming
+  conforming --> mesh
   core[core.general] --> mesh
   circuits[coupling.circuits] --> mesh
   core --> magnetic[physics.magnetic.problem]
@@ -128,6 +131,8 @@ Exception-safe lifecycle ownership remains unaddressed in WP1.
 | `scikit_femm.core` | `Material`, `Boundary`, `BoundaryModel`, `AnalysisDomain`, `LengthUnit`, `AutoMeshOption`, `FemmFields` |
 | `scikit_femm.materials` | `MeshPolicy`, `ConstantMeshPolicy`, `StructuredMeshPolicy`, `BoxRefinement`, `ResolvedMeshPolicy`, `resolve_mesh_policy` |
 | `scikit_femm.mesh` | `skFemProblem`, mesh-related FEMM node/label classes, `get_si`, `apply_material_mesh_fields`, triangle/quad import |
+| `scikit_femm.mesh.interface` | Generator-independent `MeshInterface`, `InterfaceSide`, `InterfaceKind`, `TraceGeometry`, `PolylineTrace`, `InterfaceMapping`, `InterfaceMetric` |
+| `scikit_femm.mesh.conforming` | `build_conforming_interface`, `ConformingInterface`, quadrature/field/flux observation data; zero additional DOFs or constraints |
 | `scikit_femm.physics.magnetic` | magnetic materials/constitutive models, boundary models, `MagneticProblem` and existing formulation helpers |
 | `scikit_femm.physics.thermal` | thermal materials/models, `HeatProblem`, thermal weak-form helpers |
 | `scikit_femm.coupling` | `CurrentSource`, `VoltageSource`, `FieldCircuit`, `CircuitNetwork` |
@@ -186,4 +191,24 @@ outputs produce errors instead of silently changing element families.
   exception-safe Gmsh lifecycle, and eight-case matrix remain open where not
   explicitly captured in `baseline.md`.
 
-WP2 and later physical/architectural decisions require separate authorization.
+## WP2 conforming interface layer
+
+The approved WP2 starts with metadata and topology for already shared DOFs.
+`mesh/interface.py` distinguishes same-mesh conformity, independent stationary
+traces and future moving air-gap traces. Each side keeps its own mesh/domain,
+frame, facet/cell/node/DOF IDs and geometric components. The geometric protocol
+provides positions, directed tangents and parameter-to-line Jacobians.
+`mesh/conforming.py` adapts shared scikit-fem facets to scalar trace evaluation
+and physical integration without modifying production assembly.
+
+Explicit planar depth and axisymmetric `azimuthal_span*r` metrics avoid
+implicit geometric factors. Complex values are retained and diagnostic norms
+use conjugate magnitudes. Normal flux is supplied by the physical caller;
+the layer does not reinterpret magnetic `A_phi` as a scalar thermal field.
+Independent and moving descriptors provide no coupling equations yet.
+
+The design, method comparison, sources, API example and nonconforming decision
+gate are in [wp2-interfaces.md](wp2-interfaces.md). The conforming stage passes
+29 new tests plus all 14 existing regressions. WP2 remains open for the method
+decision and subsequent stationary nonconforming implementation. WP3 requires
+separate authorization.
