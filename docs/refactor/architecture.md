@@ -1,10 +1,11 @@
-# Package architecture through WP2; WP3 postprocessing in progress
+# Package architecture through WP3 postprocessing
 
-WP3 is authorized. Before implementation, the split and physical conventions
-are specified in [wp3-postprocessing.md](wp3-postprocessing.md): `post/base.py`,
-`fields.py`, `integrals.py`, `losses.py`, `stress.py`, with `magnetic.py` keeping
-current constructor imports. The implementation below records the accepted
-WP2 state until reconciled with WP3 validation.
+WP3 is implemented and validated (126 passing cases). The split and physical
+conventions were specified before implementation in
+[wp3-postprocessing.md](wp3-postprocessing.md): `post/base.py`, `fields.py`,
+`integrals.py`, `losses.py`, `stress.py`, with `magnetic.py` keeping current
+constructor imports. Historical migration sections remain as a record; the
+current postprocessing layer is described in the WP3 section.
 
 ## WP0.5 initial package layout (superseded in WP1)
 
@@ -153,7 +154,7 @@ Exception-safe lifecycle ownership remains unaddressed in WP1.
 | `scikit_femm.physics.thermal` | thermal materials/models, `HeatProblem`, thermal weak-form helpers |
 | `scikit_femm.coupling` | `CurrentSource`, `VoltageSource`, `FieldCircuit`, `CircuitNetwork`; lazy mortar exports `DirichletData`, `MortarCoupling`, `MortarSystem`, `MortarSolution`, `MortarDiagnostics`, `build_mortar_coupling` |
 | `scikit_femm.solvers` | `Solver` |
-| `scikit_femm.post` | magnetic point evaluators, energy/flux/force/torque/loss postprocessors |
+| `scikit_femm.post` | existing postprocessor constructors, `MagneticFieldEvaluator`, `JouleLossEvaluator/Report`, `ConductorSample`, `MaxwellStressEvaluator`, `WeightedStressEvaluator`, `StressResult/Mask`, `harmonic_stress_mask`; also exported by compatibility module `post.magnetic` |
 | `scikit_femm.visualization` | geometry/field plotting, export and thermal-history animation |
 
 The migration does not retain old `Project.*` import paths. All tracked Python
@@ -266,4 +267,73 @@ coincident straight-sided component with an identity stationary mapping.
 Higher-order, vector/DG/curved, automatic crosspoint graphs, interior trace
 Dirichlet prescriptions, nonlinear/time/circuit mortar orchestration and
 moving/finite-gap equations require further work. Existing workflows and
-MeshPolicy behavior are preserved. No WP3 implementation is included.
+MeshPolicy behavior are preserved. This records the WP2 checkpoint; WP3 follows.
+
+## WP3 actual postprocessing architecture
+
+```text
+post/base.py          postprocessor contracts, linear/quadratic functionals
+post/fields.py        native scalar FE values/curl, physical quadrature measures
+post/integrals.py     flux, potential, assembled linear and reversible BH energy
+post/losses.py        current-step E/J, circuit gradV, Joule categories/samples
+post/stress.py        oriented air contours, planar harmonic masks/weighted stress
+post/magnetic.py      compatibility facade and explicit supported exports
+```
+
+Provider-to-consumer dependencies are shown below; all implementations also
+use `base`. The integral layer consults the magnetic
+LosslessBHCurveModel type lazily to restrict its state-free energy law. Native
+physics matrices and circuit metadata are supplied by the existing problem;
+no physics-specific branch is added to the generic solver. MeshPolicy,
+mesh generation and mortar are unchanged. `post/__init__.py` continues to
+re-export the facade without modification.
+
+```mermaid
+graph TD
+  base[post.base] --> fields[post.fields]
+  fields --> integrals[post.integrals]
+  fields --> losses[post.losses]
+  fields --> stress[post.stress]
+  losses --> stress
+  magnetic[physics.magnetic LosslessBHCurveModel] --> integrals
+  integrals --> facade[post.magnetic compatibility facade]
+  losses --> facade
+  stress --> facade
+  fields --> facade
+  base --> facade
+```
+
+The single point B evaluator differentiates FE shape functions directly.
+It supports scalar P1/P2 triangles and Q1/Q2 quads, one-sided cell selection,
+complex coefficients and valid boundary points. Axisymmetric Br/Bz now match
+the isotropic Aphi assembly, including its existing `r+1e-10` away from the
+axis; the regular axis uses `Bz=2*dA/dr`. Physical weights are depth and `2*pi*r`
+without a minimum-radius volume clamp. Linear planar energy applies depth to
+the per-unit-depth matrix. Reversible BH energy uses quadrature and the exact
+antiderivative of the material's piecewise-linear H, with matching constant
+end extrapolation. The underlying constitutive laws and matrices are unchanged.
+
+The loss layer reconstructs E from induced A and solved/imposed/material gradV,
+reads scalar/per-element runtime conductivity at evaluation, and separates
+conduction dissipation from impressed source work. Explicit peak/RMS/DC/BE
+conventions control averaging. Copper and iron labels categorize the same
+conductor loss; no inferred hysteresis term is added. The legacy Ohmic scalar
+constructor is retained, including its output modes; its matrix is the prepared
+induced-only snapshot, while evaluation includes the full electric field.
+
+The new stress API chooses outward normals from enclosed cells and validates
+closed topology, with optional actual air-material checks on both adjacent
+cells. Axisymmetric contours return net axial force. The planar weighted
+alternative solves a Laplace mask only on a selected source-free air shell,
+then integrates `-T*grad(w)` and its moment. Masks retain native mesh/space
+ownership and immutable data; their free-system residual is reported. This
+auxiliary solve does not change the magnetic mesh or field method.
+
+The 79 prior tests remain unchanged; 47 new cases cover characterization,
+analytical fields/energy, harmonic/DC/BE loss and power balance, graded quads,
+air restrictions, Lorentz force, nonzero dipole torque, contour sensitivity
+and weighted-stress refinement. Migration and source links are in
+`wp3-postprocessing.md`, measurements in `baseline.md`, and all file changes
+in `audit.md`. Remaining physical limits include the unchanged anisotropic
+Aphi form/circuit measure conventions, lossy/history-dependent stored energy
+and moving-band/axisymmetric weighted stress. WP4 is not started.

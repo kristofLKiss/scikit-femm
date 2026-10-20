@@ -1,4 +1,4 @@
-# Baseline and reproducibility record through WP2 stationary mortar coupling
+# Baseline and reproducibility record through WP3 postprocessing
 
 ## Environment
 
@@ -400,4 +400,166 @@ automatic crosspoints, moving air-gap equations and phase-periodic coupling
 are not validated by this step. The existing circuit, backward-Euler and
 reduced TEAM36 tests all still pass. Historical full-resolution TEAM36 and
 other physics coverage gaps above remain open. The benchmark energy remains
-`2.48e7 J` and material properties are untouched. WP3 has not been started.
+`2.48e7 J` and material properties are untouched. This records the WP2 checkpoint.
+
+## WP3 postprocessing validation
+
+WP3 is implemented on `work/wp3-postprocessing`. The design and initial
+characterization precede implementation (`bac4574`); production postprocessing
+and analytical tests are checkpointed in `136f389`. Physical assembly, solver,
+circuit equations, geometry/mesh policies, mortar, TEAM36 data and all 79
+accepted tests are unchanged. Prior WP2 sections are historical checkpoints.
+
+Final executed command (same Python/dependency versions as above):
+
+```powershell
+$sdk = (Resolve-Path '.wp3tmp/gmsh-4.14.1-Windows64-sdk/lib').Path
+$env:PYTHONPATH = "$((Resolve-Path '.').Path);$sdk;.wp3tmp/deps"
+$env:PATH = "$sdk;$env:PATH"
+& 'C:\Users\krist\AppData\Local\Programs\Python\Python312\python.exe' -m pytest -q --junitxml=.wp3tmp/all-results.xml -o junit_family=xunit1
+```
+
+**126 passed, 17 existing warnings in 5.21 s**, no errors/failures/skips;
+JUnit wall time 5.212 s. There are 47 new cases: four pre-extraction public
+characterization cases and 43 analytical/regression cases. Warnings remain
+one NumPy matlib pending deprecation and 16 existing scikit-fem `.value`
+deprecations. Temporary SDK/meshio/JUnit files are not tracked; no mesh
+fixtures, runtime dependency changes or reference-result updates were made.
+
+### Fields and energy
+
+P1/P2 triangle and Q1/Q2 quad cases evaluate native FE derivatives at interior,
+boundary and axis points and at quadrature, including complex coefficients.
+Planar `A=(2*x+3*y)*(1+2j)` has `(Bx,By)=(3,-2)*(1+2j)`. Axisymmetric
+`Aphi=0.3*r*(1+2j)` uses the unchanged isotropic regularization away from the
+axis; regular `r=0` gives `Bz=2*dA/dr`. Quadratic polynomial fields and explicitly
+selected one-sided cells, invalid mappings and graded quads are also covered.
+
+| Observable | Worst measured error | Acceptance / interpretation |
+|---|---:|---|
+| Planar point B, four element families | `3.1777e-14` | Exact analytical FE field; quadrature comparison absolute `2e-13` |
+| Axisymmetric point B relative to unregularized uniform B | `2.9167e-10` | `<4e-10`; explicit `O(1e-10/r)` effect at smallest positive probe radius 0.23 |
+| Axisymmetric quadrature B vs regularized analytic formula | checked, not separately recorded | absolute `<2e-13`; expected `Bz=0.3*(1+r/(r+1e-10))*(1+2j)` |
+| Linear planar energy | `8.8818e-16` | Expected `0.4 J` on area 2, depth 0.4, B=1 and nu=1 |
+| Reversible planar BH energy | `1.6654e-15` | Expected `0.8 J` with H=2B and W=B^2 |
+| Linear axisymmetric energy | `6.2835e-10` | Expected physical `4*pi J`, relative `<8e-11`; retained matrix `r+1e-10` causes `2*pi*1e-10` difference |
+| Reversible axisymmetric BH energy | `4.9738e-14` | Expected `8*pi J` on r=[1,3], z=[0,1]; exact physical volume weights |
+
+Linear energy retains a frozen constitutive matrix with factor 0.5 static/RMS
+or 0.25 peak-average; planar depth is now applied once because production
+planar stiffness is per unit depth. BH energy uses quadrature, not an element
+RMS B surrogate, and is restricted to real reversible LosslessBHCurveModel.
+The exact antiderivative test includes interior segment values and the
+unchanged model's constant end-H extrapolation: energies at
+B=[0,0.5,1,1.5,2,3] are [0,0.25,1,2.5,5,11] for H=[0,2,6] at B=[0,1,2].
+No constitutive data, state commit or field equation is changed.
+
+### Joule heat and power balance
+
+Tests use `E=-j*omega*A-gradV`, conduction `J=sigma*E`, peak factor 0.5,
+RMS/DC factor 1 and real BE instantaneous factor 1. Runtime sigma and gradV
+are refreshed; full/local element arrays and a nonzero interference term are
+checked. A cancelling gradV yields zero heat. Impressed source work is exposed
+separately, without adding it to Joule heat. Copper/iron categories cannot
+introduce a hysteresis term or double-count overlapping selections. Complex
+instantaneous data, missing current-circuit gradV and conflicting factors fail.
+Exactly real values stored in a complex dtype by the circuit solver remain valid.
+
+| Case | Measured result / error | Test bound |
+|---|---|---|
+| DC conductor, gradV=-3, sigma=5, area 1, depth 0.2 | `P=9 W` | pytest scalar approximation; all legacy output modes checked |
+| Constant complex E, planar and axisymmetric, peak/RMS | matches `factor*sigma*abs(E)^2*volume` | relative `1e-13` |
+| Axisymmetric A=r*(1+2j), gradV=-0.7+0.4j, sigma=3, omega=2 | `P=1395*pi W`, four element families | relative `2e-14`; validates cubic radial integrand |
+| Graded Q2 mesh, A=x^2, sigma=3, omega=2, depth 0.7 | `P=0.84 W` | relative `1e-13`, explicit degree-6 quadrature |
+| Existing planar current-driven harmonic circuit | `abs(P_Joule-Re(V*conj(I))/2)=2.4981e-16 W` | absolute `<2e-12` |
+| Existing planar voltage-driven harmonic circuit | balance error `1.1103e-16 W` | absolute `<2e-12` |
+| Existing current-driven BE step | balance error `5.2736e-16 W` | absolute `<2e-12`, current error `<1e-12` |
+
+Circuit balances use actual production assembly/augmentation, zero-A exterior
+constraints and planar depth=length=1. BE separately checks
+`P_in=P_Joule+(W_new-W_old)/dt+delta_A^H*K*delta_A/(2*dt)` with dt=0.1;
+the last term is algorithmic dissipation, not physical heat. The existing sparse
+direct solve has no iterative stopping tolerance. General nonunit-depth/toroidal
+terminal-current conventions are not reformulated or claimed validated. Loss
+integration includes physical depth and exact `2*pi*r` once, with default
+quadrature degree `2*element.maxdeg+2` and optional explicit order.
+
+### Maxwell force, torque and weighted alternative
+
+Use unit permeability to normalize the kernel, depth 0.4 and uniform Bx=0.7.
+An analytical line current I=2*pi at the origin gives exact
+`Fy=I*Bx*depth=1.7592918860102842`, Fx=0. The field is FE interpolation of
+`A=0.7*y-log(r)`, regularized only inside the excluded source core. Three square
+air contours have half-widths 0.75, 1 and 1.25. Normals come from enclosed cells;
+normal reversal reverses force. A translated center checks moment-arm signs,
+and complex `(1+j)*A` with peak averaging reproduces static force.
+
+The harmonic weight is 1 on the square of half-width 0.5 and 0 on half-width
+1.5; the volume integral uses only that source-free shell. n denotes cells
+across the whole width-4 domain (h=4/n). This is analytical postprocessor
+validation, not a new magnetic field PDE solve; only the auxiliary mask is solved.
+
+| Family | n | Max absolute contour Fy error | Weighted Fy error | Spread over three contours |
+|---|---:|---:|---:|---:|
+| P1 | 32 | `9.59289e-2` | `1.31515e-3` | `3.89954e-2` |
+| P1 | 64 | `4.73149e-2` | `3.18559e-4` | `1.90816e-2` |
+| P1 | 128 | `2.34954e-2` | `7.85963e-5` | `9.43704e-3` |
+| Q1 | 32 | `9.59289e-2` | `1.27872e-3` | `3.89954e-2` |
+| Q1 | 64 | `4.73149e-2` | `3.14872e-4` | `1.90816e-2` |
+| Q1 | 128 | `2.34954e-2` | `7.82338e-5` | `9.43704e-3` |
+
+Contour errors converge at about first order; weighted errors at about second
+order. At n=128 worst contour relative error is 1.34%, weighted 0.00447%.
+Both must decrease at every refinement; finest contour error `<2%`, weighted
+`<0.5%`. Mask scaled free residual stays below `8.025e-18` (test `<1e-13`),
+with exact imposed boundary values. Masks retain native mesh/space ownership.
+
+A second reference uses opposite currents +/-2*pi at x=+/-0.25, giving zero
+net force and nonzero intrinsic torque
+`Tz=2*0.25*2*pi*0.7*0.4=0.8796459430051421`.
+
+| Family | n | Contour torque absolute error | Weighted torque absolute error |
+|---|---:|---:|---:|
+| P1 | 32 | `3.58782e-2` | `4.26401e-3` |
+| P1 | 64 | `1.79421e-2` | `1.13069e-3` |
+| P1 | 128 | `8.96890e-3` | `2.87121e-4` |
+| Q1 | 32 | `3.49331e-2` | `5.49204e-4` |
+| Q1 | 64 | `1.72959e-2` | `1.36605e-4` |
+| Q1 | 128 | `8.60534e-3` | `3.40562e-5` |
+
+Torque errors decrease with the same 2%/0.5% finest-grid budgets. Axisymmetric
+Aphi=(r+1e-10)/2 gives Bz=1: open top-surface axial traction on r=[1,3] is
+`4*pi` within relative `1e-13`; net Cartesian radial force and axial torque
+are zero by symmetry. Direct stress also matches retained quadratic force/
+torque forms on a complex open path. Metadata-backed tests reject conducting/
+non-air cells and contours on an air/iron boundary. Topology, mask and mapping
+failures are covered. No FEMM binary or moving-band result is claimed.
+
+### Complete WP3 test-run ledger
+
+| Stage | Executed result | Action / interpretation |
+|---|---|---|
+| Before production changes | 79 passed, JUnit 8.726 s | Captured accepted baseline unchanged |
+| Initial public characterization | 4 passed in 0.51 s | Committed before extraction |
+| Immediately after extraction | 4 passed in 0.48 s | Constructor paths preserved |
+| First analytical suite | 9 failed, 22 passed in 1.93 s | Four failures exposed omitted planar depth; one exposed inverse-quad exception handling; two near-axis expectations needed the retained regularized analytic formula; two force cases needed a finer mesh to meet the unchanged 2% budget |
+| After corrections | 31 passed in 2.19 s | Fixed implementation; used exact regularized formula and refined to n=128, without changing accepted references or loosening the force budget |
+| Added DC/BE/mask cases | 34 passed in 2.32 s | Real circuit storage dtype and temporal balance covered |
+| First full integration | 1 failed, 116 passed in 5.17 s | Overbroad negative-node rejection blocked existing Gmsh axis roundoff; confined radius validation to evaluated physical points/weights, without changing mesh or reference outputs |
+| Compatibility/graded cases | 119 passed in 4.75 s | Original 79 cases all pass |
+| Varying-radius power cases | 123 passed in 4.67 s | Quadrature includes radial metric |
+| Nonzero torque reference | 125 passed in 5.20 s | Intrinsic torque validated |
+| Real-storage/factor consistency | 125 passed in 5.27 s | Zero-imaginary storage accepted; instantaneous factor checked |
+| Final interface guard | 126 passed in 5.21 s | Final source result; zero skips/failures/errors |
+
+Only trailing blank-line normalization and documentation updates followed the
+final numerical run. `git diff --check` is clean. These times include import/
+cache effects and are not a controlled speedup comparison. Sparse mask solves
+and FE probe maps are used; large-scale memory/throughput and nonlinear/history-
+aware recovery were not benchmarked. At most 128x128 generated grids are used;
+no reusable mesh fixture is saved.
+
+Remaining scope and migration restrictions are explicit in
+`wp3-postprocessing.md`. Full-resolution TEAM36 and historical physics-baseline
+gaps remain open. No material property was altered, and the benchmark energy
+remains `2.48e7 J`. WP4 has not been started.

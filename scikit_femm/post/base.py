@@ -171,4 +171,3 @@ class PostprocessorSet:
             results[pp.name] = pp.evaluate(u, problem=problem)
 
         return results
-

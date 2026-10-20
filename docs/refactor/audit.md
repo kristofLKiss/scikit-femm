@@ -1,4 +1,4 @@
-# Source and repository audit through WP2 stationary mortar coupling
+# Source and repository audit through WP3 postprocessing
 
 ## Scope, repository state and preserved source
 
@@ -253,3 +253,73 @@ user-owned `examples/magnetics/TEAM/TEAM36/TEAM36_markdown_with_figures/` is
 untouched. Reference FEMM, Gmsh and scikit-fem repositories remain read-only;
 no dependency source was copied or vendored. All Git checkpoints are local;
 no remote push and no WP3 work occurred.
+
+## WP3 postprocessing: source audit and complete file ledger
+
+The owner authorized the next work package, WP3. Work is on
+`work/wp3-postprocessing`; the full pre-WP3 source is recoverable at `79d4496`.
+The pre-implementation design/characterization checkpoint is `bac4574` and
+implementation checkpoint `136f389`. WP4 is not started. All reference
+repositories remain read-only; no remote operation or push was performed.
+
+### Reachability and removal decisions
+
+AST/source inspection found two top-level definitions of
+`PointFluxDensityPostprocessor` in `post/magnetic.py`. The second replaced
+the first before any external import could use the first by that name; no
+alternate binding or local consumer existed. Classify the shadowed definition
+REMOVE, with its public name retained by one corrected implementation.
+Classify the old finite-difference derivative implementation REDESIGN:
+replace it with native FE derivative matrices, retaining constructor fields
+and documenting `fd_step` as a validated compatibility argument.
+
+Private `_triangle_areas`, `_element_centers`, `_element_measures` and the
+old loss-only mass forms had no supported imports or consumers outside this
+module (checked with rg across package/examples/tests). Classify REMOVE as
+superseded implementation details: quadrature now supplies triangle/quad
+physical measures and the corrected conductor evaluator builds its induced
+mass snapshot. Do not infer that all formerly star-exported dependency imports
+were public API: the explicit facade preserves every supported postprocessor
+constructor, MU0 and adds the new evaluator/report API. No example consumer
+requires migration. Source history preserves all replaced bodies.
+
+Intentional postprocessing corrections are backed by analytical tests: correct
+axisymmetric Br/Bz, planar energy depth, exact BH antiderivative/constitutive
+end behavior, direct quadrature rather than element-RMS nonlinear energy,
+gradV/interference/circuit contributions to heat, explicit RMS factor=1, real
+BE heat and proper physical volume factors. No field assembly or material
+property is changed. Reversible BH energy explicitly rejects unsupported
+lossy/history-dependent interpretations rather than inventing a state-free law.
+
+### Per-file modifications, motivations, tests and risks
+
+All 13 paths created/modified relative to `79d4496` are listed below. The
+final full run gives **126 passed, 17 existing warnings in 5.21 s**, no skips,
+failures or errors. All 79 previous cases are unchanged. The 47 new cases
+comprise four public pre-extraction characterizations and 43 analytical cases.
+The complete run ledger, including intermediate failures and corrections,
+is in `baseline.md`; `wp3-postprocessing.md` records assumptions and migration.
+
+| Path | Classification, exact change and motivation | Consumers / executed validation | Remaining risks |
+|---|---|---|---|
+| `scikit_femm/post/base.py` | KEEP; new home for existing contracts, collection, facet-basis helper, linear/quadratic evaluations and zero matrix; extracted without mathematical changes | Imported by field/integral/loss/stress modules and compatibility facade; four characterization cases pass before/after, full 126 pass | Legacy generic collection and functionals retain original behavior; no history orchestration added |
+| `scikit_femm/post/fields.py` | KEEP; one scalar FE value/curl implementation, sparse direct gradient probes, one-sided cell selection, axisymmetric component/regular-axis corrections and physical measure helper | Public point constructors and new MagneticFieldEvaluator; P1/P2/Q1/Q2, complex fields, axis/boundary/quadrature points, wrong cells and graded quads validated; original Gmsh solenoid baseline passes | No cross-interface smoothing; evaluation side matters; retains isotropic r+1e-10 convention away from axis, without correcting legacy anisotropic assembly |
+| `scikit_femm/post/integrals.py` | REDESIGN; moves flux/potential/energy constructors; corrects planar depth, uses exact physical radial measure and exact BH antiderivative/quadrature; adds quadrature-order control and duplicate/overlap guards | Existing examples/facade, analytical energy/flux cases and full suite; planar/axisymmetric linear and reversible BH energy errors measured | Linear energy remains a frozen assembly functional; no dispersive/hysteretic thermodynamic energy; anisotropic Aphi form remains a separate physics issue |
+| `scikit_femm/post/losses.py` | KEEP; new E/J reconstruction, solved/imposed/material gradV precedence, current runtime scalar/element arrays, peak/RMS/DC/BE rules, physical volume quadrature, source-work separation and category reports; compatible Ohmic constructor/modes with explicit factor handling | Current/voltage production circuit harmonic power balance, BE storage/dissipation balance, exact DC/varying-radius/graded-Q2 losses, invalid inputs, category/double-count guards pass | No complex/tensor conductivity or inferred winding resistance for sigma=0; no modeled hysteresis heat; general arbitrary-depth/toroidal terminal conventions remain unchanged/unvalidated |
+| `scikit_femm/post/stress.py` | KEEP; moves old quadratic force/torque constructors; adds explicit outward contour topology, two-sided air metadata checks, physical metric, axial force and planar harmonic-mask weighted stress with mesh ownership/residual | Lorentz force and nonzero dipole torque on three refinements, contour spread/reversal, translated centers, complex averaging, retained quadratic reference, axial traction and invalid regions/masks pass | Assumes homogeneous source-free air and suitably displaced contours; old wrappers retain assumed-air contract; no moving-band or axisymmetric weighted-volume formulation |
+| `scikit_femm/post/magnetic.py` | REDESIGN; replaces monolith with compatibility facade and explicit supported exports; removes shadowed duplicate/private superseded helpers | All tracked solenoid imports remain valid, plus `post` package exports used by tests; original baseline tests unchanged and passing | Incidental dependency imports previously leaked by star import are not a supported API; deliberate corrected outputs documented |
+| `tests/test_post_legacy.py` | KEEP; new four-case characterization of public planar point, collection/flux/potential, induced-only loss and closed uniform-field force/torque paths before extraction | 4 passed in 0.51 s before extraction, 4 in 0.48 s after; all included in final run | Characterizes supported planar paths, not the known erroneous old axisymmetric output |
+| `tests/test_postprocessing.py` | KEEP; new 43 analytical/regression cases with JUnit field/energy/power/force/torque/refinement properties and explicit error budgets | Final full run passes all cases, including 79 prior cases; intermediate failures resolved without editing accepted reference tests | Force fields are analytical FE interpolation, not a FEMM binary comparison; generated grids stop at 128x128, no large-scale memory study |
+| `docs/refactor/wp3-postprocessing.md` | KEEP; new design before code, reconciled with actual modules/API, equations, physical corrections, sources, migration and limits | Checked against constructors, tests, production conventions and primary/read-only references | Explicitly bounded physical support; no implied moving or hysteretic formulation |
+| `docs/refactor/architecture.md` | REDESIGN; current post module/dependency/API inventory and compatibility, measure/field/loss/stress ownership | Cross-checked against source imports and passing public consumers | Historical facade breadth and physics/circuit convention issues remain documented |
+| `docs/refactor/roadmap.md` | KEEP; marks supported WP3 implemented/validated, lists scope limits and next authorization gate | Matches owner request, local branch/checkpoints and 126-case result | WP4 and unrelated physics repairs require separate work |
+| `docs/refactor/baseline.md` | KEEP; preserves accepted values, adds all WP3 run results, commands, errors, convergence, tolerances, physical assumptions and performance limits | Values transcribed from final successful JUnit properties, with intermediate failing runs recorded | Wall time is not a scaling benchmark; full TEAM36 and historical coverage gaps remain |
+| `docs/refactor/audit.md` | KEEP; this 13-file classification/change/evidence/risk ledger and explicit symbol migration/removal decision | Checked against `git diff --name-status 79d4496`; no tracked file deletion or rename | External-consumer inventory remains the accepted constructor surface; private implementation bodies recoverable through Git |
+
+There are no tracked file moves/deletions; responsibilities and definitions
+were extracted from the existing magnetic module into five focused modules.
+`post/__init__.py`, all physics/solver/circuit/mesh sources, prior tests and
+TEAM36 inputs are unchanged. User-owned TEAM36 Markdown/figures remain
+untouched. Compatible Gmsh SDK 4.14.1 and meshio 5.3.5 were restored under
+target `.wp3tmp` solely for validation and are not committed. No reference or
+dependency source was copied; no saved mesh fixture was added.

@@ -1,15 +1,16 @@
 # Refactor roadmap
 
-WP0.5 and WP1 are accepted. WP2 is in progress on `work/wp2-interfaces`. The full
+WP0.5 and WP1 are accepted. WP2's supported stationary step is complete. The full
 pre-migration tree is recoverable from the local Git commit `fd54099`
 (`Preserve legacy implementation and WP0 audit`); it has not been pushed.
 WP2's conforming stage and owner-approved stationary mortar reference
 implementation are validated (36 further cases, 79 total passing). The method
 selection gate is closed by the owner's explicit instruction to implement
 mortar. Scope and measured acceptance evidence are in `wp2-mortar.md` and
-`baseline.md`. The owner authorized WP3 next; it is in progress on
-`work/wp3-postprocessing`, with the pre-implementation design and acceptance
-plan in `wp3-postprocessing.md`. WP4 is not authorized.
+`baseline.md`. The owner authorized WP3 next; it is implemented and validated
+on `work/wp3-postprocessing`, ready for acceptance (126 passing tests). Design,
+migration, equations and limits are in `wp3-postprocessing.md`. WP4 is not started
+and requires separate authorization.
 
 | WP | Scope | Acceptance criteria / evidence |
 |---|---|---|
@@ -17,7 +18,7 @@ plan in `wp3-postprocessing.md`. WP4 is not authorized.
 | 0.5 | Structural migration and executable package | Completed module migration to `scikit_femm`, Gmsh 4.14.1 SDK setup, migrated examples, package metadata, and six passing tests; see `baseline.md`. The unavailable full-resolution numerical cases remain explicitly deferred rather than claimed as validated. |
 | 1 | Geometry and material-owned mesh policies | Completed; canonical geometry container and metadata adapters separated; Gmsh geometry, tags, unstructured mesh and transfinite responsibilities separated; characterization/regression tests pass for primitives, arcs, transforms, material labels/tags, triangles/quads, four adjacent policy regions, shared edges, local refinement and progression grading. Default meshing path and physics unchanged; see WP1 sections in `architecture.md`, `audit.md` and `baseline.md`. |
 | 2 | Structured/unstructured interface | Conforming stage and approved stationary mortar step completed for scalar P1/Q1 coincident straight-sided traces: common integration, modified/periodic multiplier spaces, endpoint/Dirichlet elimination, sparse equations and reference solve, rank/conditioning checks, real/complex planar/axisymmetric patches, flux conservation, independent Gmsh meshes and refinement. 79 tests pass. Moving interfaces remain future-ready metadata, not moving equations. Explicit scope extensions are listed below. |
-| 3 | Postprocessing | Consolidated evaluator/integrals; force/torque restrictions explicit; Joule loss from modeled electric field; analytic, energy/power and contour sensitivity validation. |
+| 3 | Postprocessing | Implemented: single direct FE evaluator, focused integral/loss/stress modules with compatible constructors, physical depth/radius factors, reversible BH quadrature, full induced+circuit electric field, peak/RMS/DC/BE loss, explicit copper/iron categories, checked contour force/torque and planar weighted alternative. 47 new cases, 126 total pass; analytical/reference errors, power balances, contour sensitivity and refinement recorded. Scope limits below remain explicit. |
 | 4 | Electrostatics/EQS | Stationary electrostatics first; frequency and transient conduction/displacement models under one convention; planar/axisymmetric analytic RC/capacitance/interface tests. |
 | 5 | Nonlinear solver research | Baseline Picard and residual/state audit; derive consistent tangents; compare damped Newton/hybrid only for models with defined trial/commit state; report residual, convergence and runtime. |
 | 6 | Legacy removal and packaging | Remove only after migration tests and external-consumer assessment; validated replacements and per-file migration record. |
@@ -32,6 +33,15 @@ traction/near-axis transmission validation, large-scale preconditioning and
 end-to-end nonlinear/time/circuit mortar orchestration are not implemented.
 These limits do not authorize WP3 or a change in existing physical formulations.
 The generic mapping/trace metadata remains suitable for a future motion adapter.
+
+WP3 limits: weighted stress is planar; no moving-band force, smoothing across
+material interfaces, modeled hysteresis heat or history-dependent/dispersive
+stored-energy law is inferred. The legacy anisotropic Aphi stiffness and circuit
+measure conventions are not changed. Terminal power is validated on planar
+unit-depth/unit-length cases; general toroidal/arbitrary-depth terminal power
+needs a separate physics review. Near-axis fields retain the existing isotropic
+regularization, with an explicit regular-axis limit. No full TEAM36 run, FEMM
+binary comparison or large-mesh memory/performance benchmark was performed.
 
 | Case | Baseline observable | Required check |
 |---|---|---|

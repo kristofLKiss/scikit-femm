@@ -429,4 +429,3 @@ class AirgapMaxwellTorquePostprocessor(QuadraticPostprocessor):
 
         self.prepared = True
         return self
-

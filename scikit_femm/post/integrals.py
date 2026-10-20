@@ -352,4 +352,3 @@ class NonlinearBHCurveEnergyPostprocessor(NonlinearPostprocessor):
             total += float(np.sum(density * volume_weights(basis, problem.geomtype, getattr(problem, 'depth', 1.0))))
 
         return total
-
