@@ -35,6 +35,8 @@ def test_arc_selection_point_and_geometry_rotation_preserve_connectivity():
 
     geometry = Geometry()
     geometry.add_line(Line(start, end))
+    geometry.nodes.append(center)
+    geometry.add_arc(arc)
     start_id, end_id = start.id, end.id
     geometry.rotate_about(Node(0.0, 0.0), 90.0, degrees=True)
 
@@ -44,6 +46,9 @@ def test_arc_selection_point_and_geometry_rotation_preserve_connectivity():
     assert end_after.as_tuple() == pytest.approx((-1.0, 0.0), abs=1.0e-6)
     assert geometry.lines[0].start_pt is start_after
     assert geometry.lines[0].end_pt is end_after
+    assert geometry.circle_arcs[0].start_pt is start_after
+    assert geometry.circle_arcs[0].center_pt is geometry.find_node(center.id)
+    assert geometry.circle_arcs[0].end_pt is end_after
 
 
 def _square_geometry():
