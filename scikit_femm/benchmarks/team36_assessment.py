@@ -100,6 +100,22 @@ A 700 °C-os eredeti ellenállásadat 9,50·10⁻⁶ Ωm változatlan maradt.
 A referencia raszteres görbéi közelítő összehasonlításra alkalmasak; digitális
 görbeadatot nem helyettesítettem feltételezett pontos számokkal.
 
+## Összevetés a referencia ábráival
+
+A referencia 6(a) ábráján a C=20 °C modell csúcsa szemrevételezéssel körülbelül
+350 kW, a 15–20 s közötti tartományban. A jelen futás mért csúcsa
+{power[peak]/1000:.7g} kW, t={times[peak]:g} s-nál. Ez raszteres ábráról
+becsült összevetés, nem pontos referencia-adatsorhoz számított hibamérték.
+A csúcsot követő teljesítménycsökkenés tendenciája közös; önmagában ez nem
+igazolja a teljesítményszintek vagy a hőmérsékletprofilok egyezését.
+
+A forráscikk nem ad ellenállás-táblázatot: a kiugró 700 °C-os érték a megőrzött
+régi bemeneti táblából származik. A vezetőképesség e miatti bemélyedése lehet
+az eltérés egyik oka, de ebből az egyetlen, változatlan adatokkal futtatott
+modellből nem bizonyítható az ok-okozati kapcsolat. Eltérő anyagadatú kontrollfutás
+nem készült. A régi mágneses anyagmodell interpolációs és kis térerősségű
+szabályait is megőriztük; a többféle referenciamodell különbségei is számítanak.
+
 ## Középsíkbeli profilok
 
 | Idő [s] | Tengely [°C] | Felület [°C] | T=770 °C metszések sugara [mm] |
@@ -108,5 +124,18 @@ görbeadatot nem helyettesítettem feltételezett pontos számokkal.
     for time,profile in metrics['profiles'].items():
         fronts=', '.join(f'{r:.5g}' for r in profile['curie_crossings_mm']) or 'nincs'
         text+=f"| {time} | {profile['center_c']:.6g} | {profile['surface_c']:.6g} | {fronts} |\n"
+    if '62.5' in metrics['profiles']:
+        profile=metrics['profiles']['62.5']
+        text+=f'''
+### Azonos időponthoz tartozó összevetés
+
+A referencia 7(b) ábráján 62,5 s-nál a tengelyhőmérséklet hozzávetőleg 717 °C,
+a felületi érték 823–825 °C, a 770 °C-os metszés sugara körülbelül 16 mm.
+A mostani értékek ugyanennél az időpontnál: tengely **{profile['center_c']:.6g} °C**,
+felület **{profile['surface_c']:.6g} °C**; a metszések a fenti táblában szerepelnek.
+Az ábráról olvasott közelítő számok nem új pontos regressziós célértékek.
+A permeabilitásprofil alakját és esetleges hullámosságát a 7. és 9. ábrák
+megfelelői mutatják; a külön hálófinomítási vizsgálat a térbeli érzékenységet méri.
+'''
     (result.output_directory/'assessment.hu.md').write_text(text,encoding='utf-8')
     return metrics

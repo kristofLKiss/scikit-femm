@@ -26,10 +26,12 @@ kifejezett kérése alapján a következő munkacsomag feladata.
 ## Ténylegesen végrehajtott ellenőrzések
 
 - WP7 előtti teljes tesztkészlet: **285 sikeres teszt, 16,76 s**.
-- Legutóbbi teljes készlet: **321 sikeres teszt, 87,94 s**, nulla kihagyás/hiba;
+- Legutóbbi teljes készlet: **322 sikeres teszt, 92,20 s**, nulla kihagyás/hiba;
   a figyelmeztetések hibának számítottak.
 - A cp-tábla pontos primitívje és az anyagábrák kis térerősségű interpolációja
   is szerepel ebben a teljes tesztkörben.
+- Az egyenletes hőmérsékletű henger mesterséges analitikus elszámolási esetén
+  a fizikai entalpia és a tömeg relatív eltérése **2·10⁻¹⁴ alatti**.
 - Hideg állapotú hálóvizsgálat: radiális kétszerezés **−0,2105%**, axiális
   kétszerezés **−0,001614%**, levegő/tekercs finomítása **+0,4946%**
   indukált teljesítményváltozás. A névleges érték **180,729497 kW**.
@@ -43,6 +45,46 @@ kifejezett kérése alapján a következő munkacsomag feladata.
 - Ellenőrizve a geometria, fizikai címkék, cellaméretek, közös DOF-ok,
   analitikus hengerfelületi hőveszteség, komplex lineáris megoldás, újraindítás,
   kizárólagos kimeneti zárolás és a referencia-ábrák exportja.
+
+### Fejlesztés közbeni tesztnapló
+
+A hibás körök is a végrehajtás részei; az alábbiak nem sikeresnek átnevezett
+futások. Az XML fájlok helyben, a figyelmen kívül hagyott `.wp4tmp/` alatt vannak.
+
+| Kör / fájlnév előtagja: `wp7-` | Tényleges eredmény | Következtetés vagy javítás |
+|---|---|---|
+| `before.xml` | 285 sikeres, 16,76 s | Kiinduló regresszió. |
+| `tests-1.xml` | 6 hibás, 4 sikeres | A trace-mátrix szerkezeti nullái kerekítési szinten eltérhetnek; a sugárzási modell 0D ndarray-t nem fogadott el; a 0,3-as Picard-relaxáció nem konvergált. |
+| `tests-2.xml` | 3 hibás, 6 sikeres, 1 kiválasztásból kihagyva | Az analitikus hengerfelületi várható értékből hiányzott a megőrzött r+1e-12 regularizáció. Az egyenletek módosítása helyett ezt levezettük. |
+| `tests-3.xml` | 10 sikeres, 20,95 s | A célzott javítások után. |
+| `focused.xml` | 15 sikeres, 1 tesztkörnyezet-hiba | A JUnit xunit2 nem támogatja figyelmeztetés nélkül a meglévő record_property használatát; xunit1-re állított parancs szükséges. |
+| `focused-2.xml` | 18 sikeres, 61,55 s | A numerikus tulajdonságokat rögzítő JUnit-kimenettel. |
+| `full.xml` | 297 sikeres, 62,72 s | Teljes regresszió. |
+| `recycling.xml` | 1 hibás, 15 sikeres | Egy közel nulla komponens eltérése a túl laza belső toleranciát jelezte. |
+| `recycling-2.xml` | 4 sikeres, 12 kiválasztásból kihagyva | A belső lineáris tolerancia 1e-12; az elfogadás továbbra is az aktuális rendszer residualján alapul. |
+| `full-2.xml` | 301 sikeres, 81,59 s | Teljes regresszió. |
+| `full-3.xml` | 305 sikeres, 110,59 s | A később elvetett Basis-cache kísérlet állapota; nem a végső kód tesztszáma. |
+| `elemental.xml` | 13 hibás, 14 sikeres | Az installed scikit-fem 11-ben nincs a frissebb referenciaforrás elemental API-ja; a 11-es nyilvános coo_data API használatára javítva. |
+| `elemental-2.xml` | 27 sikeres, 54,26 s | Eredeti és cache-elt összeállítás összehasonlítása. |
+| `full-4.xml` | 312 sikeres, 83,85 s | Teljes regresszió. |
+| `full-5.xml` | 318 sikeres, 105,30 s | További forgatókönyv/érvénytelen bemenet ellenőrzések. |
+| `full-6.xml` | 319 sikeres, 95,65 s | Memóriakorlátos natív FE-interpolációval. |
+| `full-7.xml` | 320 sikeres, 90,89 s | A cp-primitív analitikus tesztjével. |
+| `full-8.xml` | 321 sikeres, 87,94 s | Az anyagábrák kis térerősségű szabályának tesztjével. |
+| `full-9.xml` | 322 sikeres, 92,20 s | A teljes henger fizikai entalpiájának analitikus tesztjével és a becsült referenciaértékek megjelölésével. |
+
+A végső teljes köröknél a figyelmeztetések hibának számítottak. A futási idők
+párhuzamos benchmarkterhelést is tartalmaznak, ezért nem kontrollált
+teljesítmény-összehasonlítások. A kiválasztásból kihagyott esetek szándékos
+`-k` szűrést jelentenek; a teljes körökben nulla kihagyás volt.
+
+A független hálóvizsgálat első próbája a scikit-fem natív pontkeresőjének
+pontonkénti/jelöltcellánkénti munkatömbje miatt 43,9 GiB foglalást kért és
+nem futott végig. A darabolás után egy perempontra a nagyon szigorú natív
+barycentrikus tolerancia miatt hibával állt le. Az eredeti háromszög-cellák
+geometriai keresése és a natív FE-alakfüggvények darabolt kiértékelése után
+mind a négy hideg vizsgálat lefutott. A fő tranziens e diagnosztikai hibáktól
+függetlenül futott tovább; legközelebbi-szomszédos fizikai átadás nem került be.
 
 ## Fájlonkénti változásjegyzék
 
@@ -65,7 +107,7 @@ példaszkript korábbi teljes implementációja Gitből visszaállítható.
 | `scikit_femm/solvers/assembly.py` | Új opt-in elemintegrál-cache skalár P0 együtthatós meglévő formákhoz; támogatás hiányában eredeti összeállítás. | P1/P2/Q1/Q2, sík/tengelyszimmetrikus, teljes rendszer és új mesh; eltérés kerekítési szinten. Helyben módosított mesh után invalidálni kell. |
 | `scikit_femm/mesh/gmsh_geometry.py` | Opcionális, ellenőrzött pontos külső téglalap; OCC bounding-box tolerancia ne ferdítse el a strukturált régiót. Az alapértelmezett út változatlan. | Hibás téglalapok korai elutasítása, új háló és teljes regresszió; csak téglalap határ megadása támogatott itt. |
 | `tests/test_baseline.py` | A régi szkriptfogyasztó átállítása az új rövid SI forgatókönyvre, korábbi megfigyelések megőrzése és toleranciakonvergencia. | Teljes készletben sikeres; új geometria/peremmodell miatt az új szám nem azonos a régi esettel. |
-| `tests/test_team36.py` | Új geometriai, anyag-, háló-, kapcsolási, solver-, restart-, analitikus és exportregressziók. | 36 új eset a 321-es teljes körben, mind sikeres; a teljes futás végén ismételt ellenőrzés szükséges. |
+| `tests/test_team36.py` | Új geometriai, anyag-, háló-, kapcsolási, solver-, restart-, analitikus és exportregressziók. | 37 új eset a 322-es teljes körben, mind sikeres; a teljes futás végén ismételt ellenőrzés szükséges. |
 | `docs/refactor/wp7-team36.md` | Új tervezési jegyzet: egyenletek, mértékegységek, eltérések a régi példától, cache-ek és referenciák. | Kódhoz és futási naplóhoz egyeztetve; végső mérési adatok még szükségesek. |
 | `docs/refactor/architecture.md` | WP7 modulgráf, nyilvános forgatókönyv-API, cache-élettartam és felelősségek. | Importokkal/kóddal összevetve; adaptív hálókezelés nem része. |
 | `docs/refactor/roadmap.md` | WP7 jóváhagyás és aktuális végrehajtási állapot; adaptív újrahálózás későbbre foglalása. | A korábbi történeti megjegyzéseket kiegészíti, nem írja át a régi elfogadási eredményeket. |

@@ -344,3 +344,31 @@ def test_material_illustration_uses_runtime_low_field_policy():
     np.testing.assert_allclose(reference_mu20([0.,250.,500.,1000.]),[350.,350.,350.,500.])
     assert TEAM36_MU20_TABLE[0]==0  # Raw benchmark input remains untouched.
 
+
+def test_assessment_recovers_uniform_billet_enthalpy_and_labels_reference_estimates(setup,tmp_path):
+    from scikit_femm.benchmarks.team36_assessment import assess_run,heat_capacity_primitive
+    from scikit_femm.benchmarks.team36_run import Team36Result
+    # Manufactured accounting case, not a simulated reference-temperature curve.
+    p=setup.params
+    final_c=500.
+    mass=p.density_kg_m3*np.pi*p.radius_m**2*(2*p.half_length_m)
+    energy=float(mass*(heat_capacity_primitive(final_c)-heat_capacity_primitive(p.initial_temperature_c)))
+    common=dict(power_w=energy/62.5,center_c=final_c,surface_c=final_c,max_c=final_c,
+        boundary_loss_w=0.,storage_w=energy/62.5,em_residual=0.,heat_residual=0.,
+        transfer_relative=0.,balance_relative=0.,interface_jump_l2=0.)
+    rows=[dict(common,time_s=0.,energy_j=0.),dict(common,time_s=62.5,energy_j=energy)]
+    history=np.full((2,setup.mesh_report['thermal_dofs']),final_c+273.15)
+    history[0]=p.initial_temperature_c+273.15
+    np.savetxt(tmp_path/'profile_062.5s.csv',[[0.,final_c,350.],[p.radius_m,final_c,350.]],
+        delimiter=',',header='radius_m,temperature_c,mu_r',comments='')
+    result=Team36Result(setup,np.array([0.,62.5]),history,
+        np.zeros(setup.mesh_report['em_dofs'],dtype=complex),rows,tmp_path)
+    metrics=assess_run(result)
+    assert metrics['mass_kg']==pytest.approx(mass,rel=2e-14)
+    assert metrics['physical_enthalpy_rise_j']==pytest.approx(energy,rel=2e-14)
+    assert abs(metrics['enthalpy_defect_relative'])<2e-14
+    assert metrics['profiles']['62.5']['curie_crossings_mm']==[]
+    report=(tmp_path/'assessment.hu.md').read_text(encoding='utf-8')
+    assert 'nem pontos referencia-adatsorhoz' in report
+    assert 'Azonos időponthoz tartozó összevetés' in report
+

@@ -441,7 +441,7 @@ before the final example test.
 | `solvers/assembly.py` | KEEP (new) | Opt-in cache of existing scalar-P0 element integrals. | Native assembly matrix/load comparisons for P1/P2/Q1/Q2 and metrics; in-place mesh edits require invalidation. |
 | `mesh/gmsh_geometry.py` | KEEP / REDESIGN additive option | Explicit exact outer rectangle avoids OCC bounding-box tolerance tilting structured corners. | Invalid bounds rejected before Gmsh initialization; default old path preserved by full regression. |
 | `tests/test_baseline.py` | KEEP / migrated consumer | New short SI TEAM36 tolerance study, historical old observations retained. | Full suite passes; new geometry/surface scenario is distinguished from old numerical case. |
-| `tests/test_team36.py` | KEEP (new) | Analytical, geometry, material, mesh, solver, transfer, restart and plotting regressions. | Latest full suite 321 passed, including cp primitive and low-field illustration policy. |
+| `tests/test_team36.py` | KEEP (new) | Analytical, geometry, material, mesh, solver, transfer, restart and plotting regressions. | Latest full suite 322 passed, including cp primitive, manufactured enthalpy and low-field illustration policy. |
 
 Paths in the table are relative to `scikit_femm/`, except examples/tests.
 No other magnetic/thermal physical source, original material table, MeshPolicy

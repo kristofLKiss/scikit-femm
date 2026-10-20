@@ -154,9 +154,9 @@ explicit in the final assessment.
 
 ## Executed validation and remaining completion criteria
 
-Before WP7: 285 tests passed (16.76 s). The latest complete run passed 321 tests
-(87.94 s), with warnings treated as errors. The cp-primitive and low-field
-illustration policy tests are included. Intermediate test failures exposed boundary-metric
+Before WP7: 285 tests passed (16.76 s). The latest complete run passed 322 tests
+(92.20 s), with warnings treated as errors. The cp-primitive, manufactured
+enthalpy and low-field illustration tests are included. Intermediate test failures exposed boundary-metric
 expectations, unsupported scikit-fem 11 APIs, loose inner linear tolerance
 and restart locking; their corrections and final evidence are recorded in the
 Hungarian per-file report and baseline supplement.

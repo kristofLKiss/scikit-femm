@@ -797,10 +797,12 @@ equations, SI/phasor conventions and per-file risks are in `wp4-eqs.md`.
 
 The pre-WP7 suite passed **285 tests in 16.76 s**. After structured TEAM36,
 conservative coupling, restart/locking, opt-in assembly and linear acceleration,
-the complete suite passed **321 tests in 87.94 s**, no failures/skips and
+the complete suite passed **322 tests in 92.20 s**, no failures/skips and
 warnings treated as errors. JUnit uses `-o junit_family=xunit1` because the
 existing `record_property` fixtures intentionally report numerical metrics.
-The exact cp-primitive and low-field material illustration tests are included.
+The exact cp-primitive, manufactured uniform-billet enthalpy and low-field
+material illustration tests are included. The enthalpy integration reproduces
+the analytical cylinder mass and original cp integral within 2e-14 relative.
 Earlier complete checkpoints passed 319 tests (95.65 s) and 320 (90.89 s).
 Runtime includes concurrent long-run work and is not a controlled comparison.
 

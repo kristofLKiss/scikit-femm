@@ -115,8 +115,8 @@ The extra ten seconds include the reference's 62.5 s profiles. Geometry,
 material-owned mesh policies, conservative parent-cell heat transfer, strict
 nonlinear residual diagnostics and restartable outputs are implemented.
 
-The complete regression suite currently passes 321 cases with warnings treated
-as errors (87.94 s). Independent cold-mesh and short-time refinement studies
+The complete regression suite currently passes 322 cases with warnings treated
+as errors (92.20 s). Independent cold-mesh and short-time refinement studies
 are complete. The requested full transient remains in progress; successful
 unit tests do not imply completion or agreement with the reference curves.
 See `wp7-team36.md` for the design and executed validation scope.
