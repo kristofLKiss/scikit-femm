@@ -833,6 +833,21 @@ Diagnostic meshes are generated outputs rather than committed fixtures.
 Native FE shape functions evaluate initialization on each diagnostic mesh;
 this operation does not transfer or alter the full transient's history.
 
+### Independent frozen hot state at 25 s
+
+The nominal 25 s state gives 239293.990050179 W. With the same continuous
+temperature field initialized on the finer radial mesh (107,967 magnetic
+DOFs), the independent magnetic solve gives **239291.881089916 W**,
+**-0.0008813%** relative change. It accepted residual 8.26178e-7 after
+33 Anderson iterations without Picard fallback; solve time 303.60 s,
+total setup/interpolation/solve time 322.72 s. This checks a frozen hot-state
+magnetic problem and does not rerun the thermal history on the finer mesh.
+The 25 s nominal midplane T=770 crossing is at r=26.5734 mm. The local
+homogeneous estimate delta=sqrt(2/(omega*mu0*mu_r*sigma)) has a minimum
+about 0.4017 mm along that profile; the surface value is about 11.967 mm.
+The local skin-depth expression is diagnostic, not a new constitutive model.
+The 62.5 s check remains queued until its accepted snapshot becomes available.
+
 ### Independent short-time refinement
 
 A coarser full-20-turn P2 model ran to 0.4 s with EM/heat precision

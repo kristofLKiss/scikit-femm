@@ -26,7 +26,7 @@ kifejezett kérése alapján a következő munkacsomag feladata.
 ## Ténylegesen végrehajtott ellenőrzések
 
 - WP7 előtti teljes tesztkészlet: **285 sikeres teszt, 16,76 s**.
-- Legutóbbi teljes készlet: **322 sikeres teszt, 92,20 s**, nulla kihagyás/hiba;
+- Legutóbbi teljes készlet: **322 sikeres teszt, 104,06 s**, nulla kihagyás/hiba;
   a figyelmeztetések hibának számítottak.
 - A cp-tábla pontos primitívje és az anyagábrák kis térerősségű interpolációja
   is szerepel ebben a teljes tesztkörben.
@@ -35,6 +35,12 @@ kifejezett kérése alapján a következő munkacsomag feladata.
 - Hideg állapotú hálóvizsgálat: radiális kétszerezés **−0,2105%**, axiális
   kétszerezés **−0,001614%**, levegő/tekercs finomítása **+0,4946%**
   indukált teljesítményváltozás. A névleges érték **180,729497 kW**.
+- A **25 s-os forró állapotban**, rögzített hőmérsékletmező mellett a finomabb
+  sugárirányú háló **239291,8811 W**, a névleges **239293,9901 W** eredményt
+  adott: **−0,0008813%** eltérés. A residual **8,2618·10⁻⁷**, 33 Anderson-lépés;
+  a mágneses megoldás **303,60 s**, az egész ellenőrzés **322,72 s** volt.
+  Ez az ellenőrzés a mágneses térbeli érzékenységet méri, a termikus előzményt
+  nem futtatja újra a finomabb hálón. A 62,5 s-os ellenőrzés is elő van készítve.
 - Rövid időlépésvizsgálat 0,4 s-ig, dt=0,2/0,1/0,05/0,025 s: az egymás utáni
   felületi hőmérsékletkülönbségek **2,64275 / 1,41862 / 0,732356 K**;
   ez elsőrendű konvergenciával konzisztens. A maximális diszkrét lépésmérleg-hiba
@@ -72,6 +78,7 @@ futások. Az XML fájlok helyben, a figyelmen kívül hagyott `.wp4tmp/` alatt v
 | `full-7.xml` | 320 sikeres, 90,89 s | A cp-primitív analitikus tesztjével. |
 | `full-8.xml` | 321 sikeres, 87,94 s | Az anyagábrák kis térerősségű szabályának tesztjével. |
 | `full-9.xml` | 322 sikeres, 92,20 s | A teljes henger fizikai entalpiájának analitikus tesztjével és a becsült referenciaértékek megjelölésével. |
+| `full-10.xml` | 322 sikeres, 104,06 s | A referencia szerinti cp/k/sigma/B–H ábrával; a nyers tábla és a tényleges Model A törvény külön jelölve. |
 
 A végső teljes köröknél a figyelmeztetések hibának számítottak. A futási idők
 párhuzamos benchmarkterhelést is tartalmaznak, ezért nem kontrollált
@@ -100,9 +107,9 @@ példaszkript korábbi teljes implementációja Gitből visszaállítható.
 | `scikit_femm/benchmarks/team36_model.py` | Új paraméterezett geometria, üreges tekercsek, négy material-owned strukturált tartomány, termikus mesh-restrict, helyes tengelyszimmetrikus felületi modell, vektorizált eredeti mágneses anyagfüggvény. | Háló/címke/DOF, hengerfelületi analitika, skalár anyag-orákulum; a 700 °C-os adat eredeti bizonytalansága megmarad. |
 | `scikit_femm/benchmarks/team36_run.py` | Új 171 állapotos léptetés, cellaszülő-alapú konzervatív hőátadás, szigorú residual, diagnosztika, atomikus restart, kizárólagos írózár és profilmentés. | Rövid futás/újraindítás, energiaátadás és zárolás; a 70 s-os végrehajtás még nem zárult le. |
 | `scikit_femm/benchmarks/team36_solver.py` | Új, csak memóriamentes anyagokra engedett Anderson-gyorsítás a meglévő Picard-térképen, előírt DOF-ok és Picard-visszaállás. | Picarddal azonos gyök kis hálón, 1e-9 residual; ez nem jelent 1e-9 pontosságú teljes benchmarkot. |
-| `scikit_femm/benchmarks/team36_plots.py` | Új, opcionális PNG/PDF export a referencia 1–9. ábráinak megfelelően, energia/residual és mentett futás visszatöltése. | Automatikus exportteszt; a végső fizikai ábrák a 70 s-os futás után készülnek. |
+| `scikit_femm/benchmarks/team36_plots.py` | Új, opcionális PNG/PDF export a referencia 1–9. ábráinak megfelelően, energia/residual és mentett futás visszatöltése; a B–H panelen külön nyers tábla és megőrzött Model A törvény. | Automatikus export- és görbeértékteszt; köztes háló/anyag/teljesítményábrák szemrevételezve; a végső fizikai ábrák a 70 s-os futás után készülnek. |
 | `scikit_femm/benchmarks/team36_assessment.py` | Új cp-primitív, fizikai entalpia és diszkrét BE mérleg külön elszámolása, Curie-metszések, JSON és magyar értékelés. | Exportteszt és külön cp-analitika; a végső referencia-összehasonlítás még hátravan. |
-| `scikit_femm/benchmarks/team36_study.py` | Új független háló/időlépés-vizsgálat; memóriakorlátos natív FE-interpoláció geometriai cellakereséssel. | Négy hideg háló és négy időlépés ténylegesen lefutott; komplex P2 polinomteszt. Forró frontvizsgálat még szükséges. |
+| `scikit_femm/benchmarks/team36_study.py` | Új független háló/időlépés-vizsgálat; memóriakorlátos natív FE-interpoláció geometriai cellakereséssel. | Négy hideg háló, a 25 s-os forró állapot és négy időlépés ténylegesen lefutott; komplex P2 polinomteszt. A 62,5 s-os frontvizsgálat még hátravan. |
 | `scikit_femm/solvers/recycling.py` | Új opt-in GMRES régi LU előkondicionálóval, aktuális mátrixszal, residual-ellenőrzéssel és direkt visszaállással. | Valós/komplex rendszerek, változó mátrix, kényszerített frissítés, szingularitás. Új háló/DOF-rendezés után explicit invalidálás szükséges. |
 | `scikit_femm/solvers/assembly.py` | Új opt-in elemintegrál-cache skalár P0 együtthatós meglévő formákhoz; támogatás hiányában eredeti összeállítás. | P1/P2/Q1/Q2, sík/tengelyszimmetrikus, teljes rendszer és új mesh; eltérés kerekítési szinten. Helyben módosított mesh után invalidálni kell. |
 | `scikit_femm/mesh/gmsh_geometry.py` | Opcionális, ellenőrzött pontos külső téglalap; OCC bounding-box tolerancia ne ferdítse el a strukturált régiót. Az alapértelmezett út változatlan. | Hibás téglalapok korai elutasítása, új háló és teljes regresszió; csak téglalap határ megadása támogatott itt. |

@@ -1,4 +1,4 @@
-"""Independent cold-mesh and short-time sensitivity studies for WP7.
+"""Independent frozen-state mesh and short-time sensitivity studies for WP7.
 
 These are separate diagnostic problems. The requested 70 s run has one fixed
 mesh and never remeshes or transfers accepted transient history.
@@ -87,7 +87,7 @@ def mesh_study(reference_directory,output_directory,*,state_time=0.,cases=None):
         started=perf_counter()
         setup=build_team36(parameters,output_directory=output_directory/name)
         basis=Basis(setup.em.skmesh,setup.em.elemtype)
-        # Native FE interpolation only initializes this independent cold solve.
+        # Native FE interpolation only initializes this independent frozen solve.
         seed=interpolate_chunks(old_basis,old_field,basis.doflocs)
         heat_basis=Basis(setup.heat.skmesh,setup.heat.elemtype)
         temperature=interpolate_chunks(old_heat_basis,old_temperature,heat_basis.doflocs)

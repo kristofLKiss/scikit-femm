@@ -155,7 +155,7 @@ explicit in the final assessment.
 ## Executed validation and remaining completion criteria
 
 Before WP7: 285 tests passed (16.76 s). The latest complete run passed 322 tests
-(92.20 s), with warnings treated as errors. The cp-primitive, manufactured
+(104.06 s), with warnings treated as errors. The cp-primitive, manufactured
 enthalpy and low-field illustration tests are included. Intermediate test failures exposed boundary-metric
 expectations, unsupported scikit-fem 11 APIs, loose inner linear tolerance
 and restart locking; their corrections and final evidence are recorded in the
@@ -164,8 +164,32 @@ Hungarian per-file report and baseline supplement.
 Four independent cold-state mesh studies and four short-time refinements have
 completed; numerical tables are in `baseline.md`. Their scope is explicit:
 neither establishes the hot-front spatial or full-run temporal error.
+The independent 25 s frozen hot-state check also completed: radial refinement
+changed billet power by -0.0008813% at residual 8.26178e-7. This confirms small
+magnetic power sensitivity at that one prescribed temperature field; it does
+not establish thermal-history convergence. The 62.5 s check is queued.
 The requested 70 s run remains active. Completion requires all 171 accepted
 states, four reference-time profiles, verified final residual/conservation
 metrics, an independent hot frozen-state radial check, actual PNG/PDF exports
 and a final regression run/local checkpoint. Results are generated locally in
 ignored `results/`; no WP7 remote push is performed.
+The linear-factorization/Krylov counters in `run_summary.json` cover the last
+process since resume. They are not whole-run totals across earlier restarts.
+
+## Reference figure reproduction and interpretation
+
+The material panels follow reference Fig. 2's cp, k, sigma, B–H ordering. The
+B–H panel shows both the literal Table 2 conversion B=mu0*mu20*H and the
+preserved runtime Model A law B=mu0*(1+f(20)*mu20)*H, with a low-field inset.
+They are labeled separately: the printed Model A equation adds one to the
+temperature-scaled table. No new B–H law or physical correction was applied.
+The runtime low-field first-positive policy is also retained in the model-law
+illustrations. The raw table still contains mu20(0)=0. Tests verify both curves
+and that plotting does not modify the source arrays.
+
+Saved-run assessment labels raster-derived comparisons as approximate: the
+C=20 power peak is about 350 kW in reference Fig. 6, and Fig. 7 gives roughly
+717 Celsius on axis, 823–825 Celsius at the surface and a 770 Celsius crossing
+around 16 mm radius at 62.5 s. These estimates are used for interpretation,
+not exact numerical regression targets. Their uncertainty is kept distinct
+from measured solver residuals, energy accounting and mesh sensitivity.

@@ -343,6 +343,12 @@ def test_material_illustration_uses_runtime_low_field_policy():
     from scikit_femm.benchmarks.team36_plots import reference_mu20
     np.testing.assert_allclose(reference_mu20([0.,250.,500.,1000.]),[350.,350.,350.,500.])
     assert TEAM36_MU20_TABLE[0]==0  # Raw benchmark input remains untouched.
+    from scikit_femm.benchmarks.team36_plots import material_bh_table
+    h,raw_b,runtime_b=material_bh_table()
+    mu0=4*np.pi*1e-7
+    np.testing.assert_allclose(raw_b,mu0*h*TEAM36_MU20_TABLE,rtol=2e-15)
+    np.testing.assert_allclose(runtime_b[1:]-raw_b[1:],mu0*h[1:],rtol=5e-14)
+    assert raw_b[0]==runtime_b[0]==0
 
 
 def test_assessment_recovers_uniform_billet_enthalpy_and_labels_reference_estimates(setup,tmp_path):

@@ -19,6 +19,16 @@ def reference_mu20(field_strength):
     return np.interp(field_strength,model.H_table,model.mu20_table)
 
 
+def material_bh_table():
+    """Distinguish the literal mu20 table from the preserved Model A runtime law."""
+    from ..physics.magnetic import Team36TemperatureMagneticModel
+    model=Team36TemperatureMagneticModel(TEAM36_H_TABLE,TEAM36_MU20_TABLE)
+    mu0=4*np.pi*1e-7
+    raw=mu0*model.H_table*TEAM36_MU20_TABLE
+    runtime=mu0*model.H_table*(1+model.f_temperature(np.array([20.]))[0]*model.mu20_table)
+    return model.H_table,raw,runtime
+
+
 def load_result(directory):
     """Rebuild deterministic geometry for plotting a completed numeric checkpoint."""
     from .team36_run import Team36Result,_fingerprint
@@ -70,15 +80,25 @@ def create_plots(result):
     save(fig,'fig01_geometry')
 
     fig,axes=plt.subplots(2,2,figsize=(10,7))
-    axes[0,0].plot(TEAM36_LAMBDA_T_C,TEAM36_LAMBDA_W_MK,'.-')
-    axes[0,0].set(ylabel='k [W/(m K)]',xlabel='T [°C]',xlim=(0,1200))
-    axes[0,1].plot(TEAM36_CP_T_C,TEAM36_CP_J_KGK,'.-')
-    axes[0,1].set(ylabel='cp [J/(kg K)]',xlabel='T [°C]',xlim=(0,1200))
+    shown=TEAM36_CP_T_C<=1200
+    axes[0,0].plot(TEAM36_CP_T_C[shown],TEAM36_CP_J_KGK[shown],'.-')
+    axes[0,0].set(ylabel='cp [J/(kg K)]',xlabel='T [°C]',xlim=(0,1200))
+    shown=TEAM36_LAMBDA_T_C<=1200
+    axes[0,1].plot(TEAM36_LAMBDA_T_C[shown],TEAM36_LAMBDA_W_MK[shown],'.-')
+    axes[0,1].set(ylabel='k [W/(m K)]',xlabel='T [°C]',xlim=(0,1200))
     axes[1,0].plot(TEAM36_RHOEL_T_C,1/TEAM36_RHOEL_OHM_M/1e6,'.-')
     axes[1,0].set(ylabel='σ [MS/m]',xlabel='T [°C]',xlim=(0,1200),title='Original table (700 °C entry preserved)')
-    axes[1,1].plot(TEAM36_H_TABLE[1:],TEAM36_MU20_TABLE[1:],'.-')
-    axes[1,1].set(xlabel='H [A/m]',ylabel='μ20',xlim=(0,10000))
-    fig.suptitle('Fig. 2 — Unchanged benchmark material tables')
+    h,raw_b,runtime_b=material_bh_table()
+    axes[1,1].plot(h,raw_b,'o-',ms=3,label='Table 2: μ0 μ20 H')
+    axes[1,1].plot(h,runtime_b,'--',label='Preserved Model A at 20 °C')
+    axes[1,1].set(xlabel='H [A/m]',ylabel='B [T]',xlim=(0,600000))
+    axes[1,1].legend(fontsize=8,loc='upper left')
+    inset=axes[1,1].inset_axes([.5,.12,.46,.42])
+    inset.plot(h,raw_b,'o-',ms=2)
+    inset.plot(h,runtime_b,'--')
+    inset.set(xlim=(0,40000),ylim=(0,2.5))
+    inset.tick_params(labelsize=7)
+    fig.suptitle('Fig. 2 — Unchanged legacy inputs and runtime magnetic law')
     save(fig,'fig02_materials')
 
     hs=np.linspace(0,8000,90); ts=np.linspace(20,850,100)
