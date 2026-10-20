@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "scikit-femm"
+version = "0.0.0"
+description = "FEMM-inspired finite-element multiphysics solver"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "GPL-3.0-or-later" }
+dependencies = [
+    "gmsh",
+    "meshio",
+    "matplotlib",
+    "numpy",
+    "scikit-fem",
+    "scipy",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.setuptools]
+packages = ["Project", "Project.src"]
+package-dir = { Project = "src", "Project.src" = "src" }
+include-package-data = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+    "baseline: small reproducible numerical characterization",
+    "integration: requires Gmsh and the complete solver dependencies",
+]
