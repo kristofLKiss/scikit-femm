@@ -4,11 +4,11 @@ from enum import Enum
 from string import Template
 from typing import Any, Callable, Dict, List, Optional
 import numpy as np
-from Project.src.general import *
-from Project.src.circuits import FieldCircuit, CircuitNetwork
+from ...core.general import *
+from ...coupling.circuits import FieldCircuit, CircuitNetwork
 from skfem import BilinearForm, LinearForm
 from skfem.helpers import grad, dot
-from Project.src.skfem_problem import skFemProblem, get_si
+from ...mesh.problem import skFemProblem, get_si
 from skfem import Basis, BilinearForm, LinearForm, ElementTriP1, ElementTriP2, ElementTriP3, ElementTriP4
 from pathlib import Path
 from scipy.sparse import bmat, csr_matrix
@@ -1162,7 +1162,7 @@ class MagneticProblem(skFemProblem):
             return self.add_field_circuit(circuit)
 
         if hasattr(circuit, "current") and hasattr(circuit, "materials"):
-            from Project.src.circuits import CurrentSource
+            from ...coupling.circuits import CurrentSource
             converted = FieldCircuit(
                 name=circuit.name,
                 materials=list(circuit.materials),

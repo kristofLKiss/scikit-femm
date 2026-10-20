@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import numpy as np
 
-from Project.geometry import Geometry, Line, Node
-from Project.src.skfem_problem import skFemProblem
-from Project.src.general import Boundary, LengthUnit, AnalysisDomain
-from Project.src.magnetics import MagneticMaterial, MagneticDirichletModel, LinearIsotropicModel, MagneticProblem
-from Project.src.circuits import FieldCircuit, CurrentSource
-from Project.src.solver import Solver
-from Project.src.magnetic_postprocessor import PointValuePostprocessor, PointFluxDensityPostprocessor
+from scikit_femm.geometry.primitives import Geometry, Line, Node
+from scikit_femm.mesh.problem import skFemProblem
+from scikit_femm.core.general import Boundary, LengthUnit, AnalysisDomain
+from scikit_femm.physics.magnetic import MagneticMaterial, MagneticDirichletModel, LinearIsotropicModel, MagneticProblem
+from scikit_femm.coupling.circuits import FieldCircuit, CurrentSource
+from scikit_femm.solvers import Solver
+from scikit_femm.post.magnetic import PointValuePostprocessor, PointFluxDensityPostprocessor
 
 MU0 = 4.0 * np.pi * 1e-7
 

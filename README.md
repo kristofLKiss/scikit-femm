@@ -1,2 +1,45 @@
 # scikit-femm
-A library based on gmsh api and scikit-fem for finite element magnetics.
+
+A FEMM-inspired Python 2D finite-element magnetics and thermal solver using
+Gmsh and scikit-fem. The current package contains migrated magnetic, thermal,
+circuit, postprocessing and visualization workflows, plus the existing TEAM36
+weakly coupled example.
+
+## Install and run
+
+Python 3.10 or newer is required. On Windows, use a 64-bit Python interpreter
+and install the Gmsh 4.14.1 API with its matching native SDK in the same
+PowerShell session:
+
+```powershell
+scripts\setup-gmsh.ps1 -PythonPath (Get-Command python).Source
+python -m pip install -e ".[test]"
+python -m pytest -q
+```
+
+The setup script installs the official Gmsh 4.14.1 Windows SDK under
+`%LOCALAPPDATA%\scikit-femm\gmsh\4.14.1` and adds its `lib` directory to the
+current PowerShell session's `PATH` and `PYTHONPATH`. Use that shell to install
+the package, run tests, and execute examples. On systems where the PyPI Gmsh
+wheel already provides its matching native library, the SDK step can be
+skipped. Do not combine the Gmsh 5.0 API in the sibling reference repository
+with the 4.14 native DLL.
+
+Run an example from the repository root, for example:
+
+```powershell
+python examples\magnetics\solenoid\solenoid_circuit_compare.py
+```
+
+## Package map
+
+The import package is `scikit_femm` (distribution name `scikit-femm`). Core
+modules are under `core`, `geometry`, `mesh`, `physics`, `coupling`, `solvers`,
+`post`, and `visualization`. See [the migrated architecture](docs/refactor/architecture.md),
+[the baseline record](docs/refactor/baseline.md), and [the source audit](docs/refactor/audit.md).
+
+WP0.5 is the current completed migration stage. It preserves existing
+formulations and inputs and does not introduce new meshing or solver methods.
+Numerical limitations and cases not yet validated are listed in the baseline
+record. The original implementation before migration is available in local
+Git history at commit `fd54099`; no remote push was made.

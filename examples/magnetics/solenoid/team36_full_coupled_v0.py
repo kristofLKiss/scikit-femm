@@ -39,18 +39,18 @@ from skfem import (
     LinearForm,
 )
 
-from Project.geometry import Geometry, Line, Node
-from Project.src.general import Boundary, BoundaryModel, FemmFields, LengthUnit, AnalysisDomain
-from Project.src.skfem_problem import skFemProblem, get_si
-from Project.src.solver import Solver
-from Project.src.magnetics import (
+from scikit_femm.geometry.primitives import Geometry, Line, Node
+from scikit_femm.core.general import Boundary, BoundaryModel, FemmFields, LengthUnit, AnalysisDomain
+from scikit_femm.mesh.problem import skFemProblem, get_si
+from scikit_femm.solvers import Solver
+from scikit_femm.physics.magnetic import (
     MagneticProblem,
     MagneticMaterial,
     MagneticDirichletModel,
     LinearIsotropicModel,
     Team36TemperatureMagneticModel,
 )
-from Project.src.heat import (
+from scikit_femm.physics.thermal import (
     HeatMaterial,
     HeatProblem,
     HeatFluxModel,
@@ -948,7 +948,7 @@ def plot_problem_mesh(problem, *, title="TEAM36 mesh", save_path=None):
 def make_heat_problem_nonlinear_boundary_ready(problem: HeatProblem):
     """Attach nonlinear-boundary support to a HeatProblem instance.
 
-    This does not edit Project/src/heat.py.  It only patches the returned object
+    This does not modify the thermal package implementation.  It only patches the returned object
     if its source class does not yet accept assemble_boundaries(u_iter=...).
     """
 
@@ -2202,14 +2202,14 @@ def save_temperature_gif_from_visu(
     interval=150,
     in_celsius=True,
 ):
-    """Save transient temperature animation using Project.src.visu."""
+    """Save transient temperature animation using scikit_femm.visualization."""
     try:
-        from Project.src.visu import animate_temperature_history
+        from scikit_femm.visualization import animate_temperature_history
     except ImportError as exc:
         raise ImportError(
-            "Project.src.visu.animate_temperature_history is not available. "
+            "scikit_femm.visualization.animate_temperature_history is not available. "
             "Add the previously generated visu temperature animation snippet "
-            "to Project/src/visu.py first."
+            "to the migrated visualization package first."
         ) from exc
 
     fig, ax, anim = animate_temperature_history(

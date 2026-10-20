@@ -1,80 +1,112 @@
-# Proposed architecture after WP0
+# Migrated package architecture (WP0.5)
 
-## Current system boundary
+## Current package layout
 
-The checkout is not yet installable as presented: implementation files live
-in `src/` but import as `Project.geometry` and `Project.src.*`; no package
-initializers or metadata existed at WP0 entry. `pyproject.toml` now declares a
-minimal setuptools distribution mapping both expected namespace paths to the
-existing source directory. This is packaging scaffolding only; it does not
-move or rewrite solver code. The wheel built and installed into a temporary
-workspace target; the import mapping was exercised by the baseline suite.
+The former `src/` modules now live inside the installable `scikit_femm` package.
+WP0.5 moved modules and imports only: equations, constitutive laws, mesh
+generation choices, solver iteration methods, TEAM36 inputs, and numerical
+parameters were preserved.
 
-Current runtime dependencies are NumPy, SciPy, scikit-fem, Gmsh, meshio, and
-Matplotlib. Plotting is imported by core problem modules and should become an
-optional layer after import-time behavior is tested. Gmsh is process-global;
-mesh construction must own initialization, current model selection,
-finalization, and exception cleanup explicitly.
+```text
+scikit_femm/
+├── core/general.py                 units, domain enums, base material/boundary contracts
+├── geometry/primitives.py          FEMM-like geometry primitives and model containers
+├── mesh/problem.py                 compatibility problem facade, OCC, mesh tags and scikit-fem conversion
+├── mesh/size_fields.py             existing Gmsh material mesh-field helper
+├── physics/magnetic/problem.py     magnetic models, planar/axisymmetric forms, assembly
+├── physics/thermal/problem.py      thermal models, forms, problem and boundary assembly
+├── coupling/circuits.py            sources, field ports and circuit-network blocks
+├── solvers/solver.py               linear/nonlinear solves and frequency/time stepping
+├── post/magnetic.py                magnetic evaluators, integrals, forces and losses
+├── visualization/plotting.py       plotting, export and temperature animation
+└── legacy/                         unimported alternative thermal/visualization modules
+```
 
-## Target dependency graph
+The legacy alternatives are kept as source snapshots in `scikit_femm.legacy`;
+examples were migrated to the main package modules. This is not an endorsement
+of their public API and they are not included by package star exports. No
+production formulation was removed.
+
+## Actual dependency graph
 
 ```mermaid
 graph TD
-  geom[geometry primitives and topology] --> mesh[mesh API and Gmsh backend]
-  materials[materials and mesh policies] --> physics[magnetic, thermal, electrostatic]
-  mesh --> physics
-  common[units, labels, boundary contracts] --> materials
-  common --> physics
-  physics --> coupling[circuits and field transfers]
-  physics --> solvers[linear, Picard, Newton, stepping]
-  coupling --> solvers
-  physics --> post[field evaluation and integrals]
-  mesh --> post
-  post --> viz[optional visualization and export]
-  examples[examples and benchmark models] --> geometry
-  examples --> physics
-  examples --> coupling
-  examples --> solvers
+  core[core.general] --> geom[geometry.primitives]
+  core --> mesh[mesh.problem]
+  geom --> mesh
+  circuits[coupling.circuits] --> mesh
+  core --> magnetic[physics.magnetic.problem]
+  circuits --> magnetic
+  mesh --> magnetic
+  core --> thermal[physics.thermal.problem]
+  core --> solver[solvers.solver]
+  magnetic --> post[post.magnetic]
+  thermal --> solver
+  magnetic --> solver
+  viz[visualization.plotting] --> examples[examples and TEAM36]
+  mesh --> examples
+  magnetic --> examples
+  thermal --> examples
+  circuits --> examples
+  solver --> examples
+  post --> examples
 ```
 
-Dependency direction is one-way: generic stepping and linear algebra know
-interfaces, not magnetic or thermal classes. Physics modules own weak forms,
-constitutive laws and boundary terms. Coupling owns circuit blocks and
-inter-mesh mappings. Postprocessing consumes solved fields and never enters
-assembly. Gmsh identifiers are backend-local; physical labels and canonical
-topology identities survive Boolean fragmentation.
+`mesh.problem` remains a broad legacy facade and imports Gmsh, meshio,
+scikit-fem, SciPy and Matplotlib. The current solver imports the shared domain
+enum, not physics modules. Magnetic problem imports mesh and circuit modules;
+the mesh module imports circuit definitions, so this dependency is directional
+and importable, but still represents coupling knowledge that later work may
+separate. Gmsh remains process-global; its current lifecycle finalizes a
+previous session before creating new geometry and finalizes after mesh export.
+Exception-safe lifecycle ownership is not addressed in WP0.5.
 
-## Public API and migration boundary
+## Installable public API inventory
 
-Until migrations are proven, retain a facade for `Project.geometry`,
-`Project.src.general`, `Project.src.skfem_problem`, `Project.src.magnetics`,
-`Project.src.heat`, `Project.src.circuits`, `Project.src.solver`,
-`Project.src.magnetic_postprocessor`, and `Project.src.visu`. The API inventory
-in `audit.md` is provisional; constructors and call sites must be captured by
-tests before facade replacement. The initial packaging mapping supports these
-legacy import paths while the module graph is reorganized.
+| Public module | Current public entry points |
+|---|---|
+| `scikit_femm.geometry` | `Geometry`, `Node`, `Line`, `CircleArc`, `Sector` and existing geometry helpers |
+| `scikit_femm.core` | `Material`, `Boundary`, `BoundaryModel`, `AnalysisDomain`, `LengthUnit`, `AutoMeshOption`, `FemmFields` |
+| `scikit_femm.mesh` | `skFemProblem`, mesh-related FEMM node/label classes, `get_si`, `apply_material_mesh_fields` |
+| `scikit_femm.physics.magnetic` | magnetic materials/constitutive models, boundary models, `MagneticProblem` and existing formulation helpers |
+| `scikit_femm.physics.thermal` | thermal materials/models, `HeatProblem`, thermal weak-form helpers |
+| `scikit_femm.coupling` | `CurrentSource`, `VoltageSource`, `FieldCircuit`, `CircuitNetwork` |
+| `scikit_femm.solvers` | `Solver` |
+| `scikit_femm.post` | magnetic point evaluators, energy/flux/force/torque/loss postprocessors |
+| `scikit_femm.visualization` | geometry/field plotting, export and thermal-history animation |
 
-## Physics and software invariants to carry forward
+The migration does not retain old `Project.*` import paths. All tracked Python
+examples now import `scikit_femm`; `rg` checks are part of final validation.
+Constructor compatibility within the migrated package is maintained by moving
+the original implementations, not rewriting them. Star exports remain broad
+in physics modules because the original examples consume multiple constructors
+there; an explicit narrow `__all__` is deferred until tested public API
+deprecation work is approved.
 
-* SI internally; explicit model-unit conversion, planar depth and axisymmetric
-  `2πr` integration factors.
-* Separate planar `A_z` and axisymmetric `A_phi` formulations, including metric
-  terms and near-axis boundary treatment.
-* DC, declared-convention complex harmonic and backward-Euler transient
-  magnetics; preserve circuit coupling.
-* Separate stiffness and mass contributions; evaluate field/temperature
-  dependent coefficients at the declared iteration state. Commit any
-  history-dependent material state only after an accepted converged step.
-* Declare peak/RMS phasor convention, `e^{jωt}` sign and average-power factors;
-  validate energy and power balance.
-* Deterministic physical-group mapping after OCC fragmentation; no leakage of
-  process-global Gmsh state across solves.
-* Thermal transient and staggered TEAM36 workflow remain reference behaviors.
+## Runtime and reproducibility
 
-## Approval gates
+`pyproject.toml` installs the `scikit_femm*` package and declares bounded
+runtime dependencies. Gmsh API and native DLL are pinned to 4.14.1. The PyPI
+wheel installed on the captured Windows host contains the Python API but lacks
+the matching native DLL, so `scripts/setup-gmsh.ps1` installs the official
+4.14.1 Windows SDK into the user's local application data and sets `PATH` and
+`PYTHONPATH` in the invoking PowerShell session. Do not load `D:\Code\gmsh`'s
+5.0.0 API against that 4.14.1 native DLL.
 
-The proposed boundaries are a destination, not approval to change weak forms.
-Return for an explicit decision before selecting any unresolved nonmatching
-interface formulation, moving-band design, unsupported quadrilateral path,
-physics convention change, or removal of behavior with a supported consumer.
-No such production decision is made in WP0.
+## Invariants and acceptance criteria
+
+* Preserve the existing planar and axisymmetric weak forms, metric factors,
+  DC/frequency/time domains, backward Euler, Picard method and circuit blocks.
+* Preserve all TEAM36 benchmark arrays, including the source's 700 °C
+  resistivity value `9.50e-6 Ω·m`; do not infer a corrected value from the plot.
+* No new meshing algorithm, solver method, physical convention, or TEAM36
+  benchmark claim is introduced in WP0.5.
+* The package imports from a normal installed distribution; the Gmsh API/DLL
+  pair initializes and finalizes; examples and tests import package modules.
+* The analytical starter checks and all executable Gmsh-backed integration
+  baselines pass with recorded tolerance and limitations.
+* A full-resolution TEAM36 comparison, conservation audit, memory profiling,
+  exception-safe Gmsh lifecycle, and eight-case matrix remain open where not
+  explicitly captured in `baseline.md`.
+
+WP1 and later physical/architectural decisions require separate authorization.

@@ -1,20 +1,20 @@
-from Project_quicksave0527.src.magnetics import MagneticProblem
+from scikit_femm.physics.magnetic import MagneticProblem
 from skfem.visuals.matplotlib import draw
 from skfem import Basis, LinearForm
 import numpy as np
 import matplotlib.pyplot as plt
 
-from Project.geometry import Geometry, Line, Node
-from Project.src.skfem_problem import skFemProblem, get_si
-from Project.src.general import Boundary, FemmFields, LengthUnit, AnalysisDomain
-from Project.src.magnetics import (
+from scikit_femm.geometry.primitives import Geometry, Line, Node
+from scikit_femm.mesh.problem import skFemProblem, get_si
+from scikit_femm.core.general import Boundary, FemmFields, LengthUnit, AnalysisDomain
+from scikit_femm.physics.magnetic import (
     MagneticMaterial,
     MagneticDirichletModel,
     LinearIsotropicModel,
 )
-from Project.src.magnetic_postprocessor import LinearMagneticEnergyPostprocessor
-from Project.src.solver import Solver
-from Project.src.visu import *
+from scikit_femm.post.magnetic import LinearMagneticEnergyPostprocessor
+from scikit_femm.solvers import Solver
+from scikit_femm.visualization import *
 
 MU0 = 4.0 * np.pi * 1e-7
 

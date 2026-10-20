@@ -5,7 +5,7 @@ import numpy as np
 
 from skfem import Basis, condense, solve
 
-from Project.src.general import AnalysisDomain
+from ..core.general import AnalysisDomain
 
 
 class Solver:

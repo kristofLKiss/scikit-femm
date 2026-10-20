@@ -6,7 +6,7 @@ import numpy as np
 from scipy.sparse import csr_matrix
 from skfem import Basis, FacetBasis, BilinearForm, LinearForm, InteriorFacetBasis
 from skfem.helpers import grad
-from Project.src.general import AnalysisDomain
+from ..core.general import AnalysisDomain
 
 MU0 = 4.0 * np.pi * 1e-7
 

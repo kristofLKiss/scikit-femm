@@ -28,18 +28,18 @@ import matplotlib.tri as mtri
 import numpy as np
 from skfem import Basis, ElementTriP1
 
-from Project.geometry import Geometry, Line, Node
-from Project.src.general import Boundary, FemmFields, LengthUnit, AnalysisDomain
-from Project.src.heat import (
+from scikit_femm.geometry.primitives import Geometry, Line, Node
+from scikit_femm.core.general import Boundary, FemmFields, LengthUnit, AnalysisDomain
+from scikit_femm.physics.thermal import (
     HeatDirichletModel,
     HeatFluxModel,
     HeatMaterial,
     HeatProblem,
 )
-from Project.src.skfem_problem import skFemProblem, get_si
-from Project.src.solver import Solver
-from Project.src.visu import draw_problem_geometry
-from Project.src.visu import animate_temperature_history
+from scikit_femm.mesh.problem import skFemProblem, get_si
+from scikit_femm.solvers import Solver
+from scikit_femm.visualization import draw_problem_geometry
+from scikit_femm.visualization import animate_temperature_history
 
 @dataclass(frozen=True)
 class HeatSolenoidParams:

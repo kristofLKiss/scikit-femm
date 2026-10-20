@@ -1,11 +1,11 @@
 from skfem.visuals.matplotlib import draw
 import numpy as np
-from Project.geometry import Geometry, Line, Node
-from Project.src.skfem_problem import skFemProblem,get_si
-from Project.src.general import Boundary,FemmFields,LengthUnit,AnalysisDomain
-from Project.src.magnetics import MagneticMaterial, MagneticDirichletModel, LinearIsotropicModel, MagneticProblem
-from Project.src.solver import Solver
-from Project.src.visu import *
+from scikit_femm.geometry.primitives import Geometry, Line, Node
+from scikit_femm.mesh.problem import skFemProblem,get_si
+from scikit_femm.core.general import Boundary,FemmFields,LengthUnit,AnalysisDomain
+from scikit_femm.physics.magnetic import MagneticMaterial, MagneticDirichletModel, LinearIsotropicModel, MagneticProblem
+from scikit_femm.solvers import Solver
+from scikit_femm.visualization import *
 MU0 = 4.0 * np.pi * 1e-7
 
 def turn(radius, z0, w, h):

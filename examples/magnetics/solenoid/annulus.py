@@ -5,17 +5,17 @@ import matplotlib
 import matplotlib.pyplot as plt
 import matplotlib.tri as mtri
 
-from Project.geometry import Geometry, CircleArc, Node
-from Project.src.general import Boundary, LengthUnit, AnalysisDomain, AutoMeshOption
-from Project.src.magnetics import (
+from scikit_femm.geometry.primitives import Geometry, CircleArc, Node
+from scikit_femm.core.general import Boundary, LengthUnit, AnalysisDomain, AutoMeshOption
+from scikit_femm.physics.magnetic import (
     MagneticProblem,
     MagneticMaterial,
     LinearIsotropicModel,
     MagneticArcSineTangentialHModel,
     MagneticDirichletModel,
 )
-from Project.src.solver import Solver
-from Project.src.visu import draw_problem_geometry, plot_solution
+from scikit_femm.solvers import Solver
+from scikit_femm.visualization import draw_problem_geometry, plot_solution
 
 
 MU0 = 4.0 * np.pi * 1e-7

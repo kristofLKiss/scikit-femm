@@ -1,5 +1,5 @@
-from Project.src.heat import *
-from Project.src.solver import *
+from scikit_femm.physics.thermal import *
+from scikit_femm.solvers import *
 import numpy as np
 
 heat_problem = HeatProblem(

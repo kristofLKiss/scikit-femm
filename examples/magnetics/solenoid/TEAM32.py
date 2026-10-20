@@ -1,15 +1,15 @@
 import numpy as np
 import matplotlib.pyplot as plt
 
-from Project.geometry import Geometry, Line, Node
-from Project.src.skfem_problem import skFemProblem
-from Project.src.general import Boundary, LengthUnit, AnalysisDomain
-from Project.src.magnetics import (
+from scikit_femm.geometry.primitives import Geometry, Line, Node
+from scikit_femm.mesh.problem import skFemProblem
+from scikit_femm.core.general import Boundary, LengthUnit, AnalysisDomain
+from scikit_femm.physics.magnetic import (
     MagneticMaterial,
     MagneticDirichletModel,
     LinearIsotropicModel,
 )
-from Project.src.visu import draw_problem_geometry
+from scikit_femm.visualization import draw_problem_geometry
 
 MU0 = 4.0 * np.pi * 1e-7
 

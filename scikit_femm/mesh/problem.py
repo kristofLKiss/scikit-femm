@@ -29,9 +29,9 @@ import numpy as np
 from scipy.sparse import bmat, csr_matrix
 from numpy.ma.core import empty_like, equal
 from numpy.matlib import empty
-from Project.geometry import Geometry, Node, Line, CircleArc
-from Project.src.circuits import FieldCircuit, CircuitNetwork, SourceKind
-from Project.src.general import Material, AutoMeshOption, Boundary, LengthUnit, FemmFields, AnalysisDomain
+from ..geometry.primitives import Geometry, Node, Line, CircleArc
+from ..coupling.circuits import FieldCircuit, CircuitNetwork, SourceKind
+from ..core.general import Material, AutoMeshOption, Boundary, LengthUnit, FemmFields, AnalysisDomain
 from skfem import *
 import matplotlib.pyplot as plt
 

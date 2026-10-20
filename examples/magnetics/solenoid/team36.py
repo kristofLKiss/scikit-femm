@@ -17,16 +17,16 @@ from typing import Any
 
 import numpy as np
 
-from Project.geometry import Geometry, Line, Node
-from Project.src.general import Boundary, BoundaryModel, LengthUnit, AnalysisDomain
-from Project.src.heat import HeatMaterial, HeatProblem
-from Project.src.magnetics import (
+from scikit_femm.geometry.primitives import Geometry, Line, Node
+from scikit_femm.core.general import Boundary, BoundaryModel, LengthUnit, AnalysisDomain
+from scikit_femm.physics.thermal import HeatMaterial, HeatProblem
+from scikit_femm.physics.magnetic import (
     MagneticConstitutiveModel,
     MagneticDirichletModel,
     MagneticMaterial,
     LinearIsotropicModel,
 )
-from Project.src.skfem_problem import skFemProblem
+from scikit_femm.mesh.problem import skFemProblem
 
 MU0 = 4.0 * np.pi * 1e-7
 

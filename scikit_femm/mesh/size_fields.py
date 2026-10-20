@@ -1,3 +1,6 @@
+import gmsh
+
+
 def apply_material_mesh_fields(
         self,
         halo_factor: float = 10.0,

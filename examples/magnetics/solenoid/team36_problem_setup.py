@@ -1,6 +1,6 @@
 """TEAM Workshop Problem 36 problem setup.
 
-This file intentionally does not modify Project/src files.
+This example imports the migrated scikit_femm package.
 
 It builds two independent scikit-fem/FEMM-like problem containers:
 
@@ -27,17 +27,17 @@ import numpy as np
 
 from skfem import Basis, FacetBasis, ElementTriP1, ElementTriP2, ElementTriP3, ElementTriP4
 
-from Project.geometry import Geometry, Line, Node
-from Project.src.general import Boundary, BoundaryModel, FemmFields, LengthUnit, AnalysisDomain
-from Project.src.skfem_problem import skFemProblem, get_si
-from Project.src.magnetics import (
+from scikit_femm.geometry.primitives import Geometry, Line, Node
+from scikit_femm.core.general import Boundary, BoundaryModel, FemmFields, LengthUnit, AnalysisDomain
+from scikit_femm.mesh.problem import skFemProblem, get_si
+from scikit_femm.physics.magnetic import (
     MagneticProblem,
     MagneticMaterial,
     MagneticDirichletModel,
     LinearIsotropicModel,
     Team36TemperatureMagneticModel,
 )
-from Project.src.heat import (
+from scikit_femm.physics.thermal import (
     HeatMaterial,
     HeatProblem,
     HeatFluxModel,
@@ -437,7 +437,7 @@ def plot_problem_mesh(problem, *, title="TEAM36 mesh", save_path=None):
 def make_heat_problem_nonlinear_boundary_ready(problem: HeatProblem):
     """Attach instance-level nonlinear-boundary support if the source lacks it.
 
-    This does not edit Project/src/heat.py.  It only makes the returned object
+    This does not modify the thermal package implementation.  It only makes the returned object
     compatible with Solver._has_nonlinear_boundaries() and with the optional
     assemble_boundaries(u_iter=...) call.
     """

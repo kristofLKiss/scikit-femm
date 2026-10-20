@@ -1,28 +1,23 @@
 # Refactor roadmap
 
-## Work package ordering
-
-WP0 is the only package authorized in this turn. Later packages require
-explicit owner approval. Sequence and acceptance criteria follow the supplied
-`AGENTS.md`.
+WP0.5 (structural migration and executable package) is complete on this
+branch. The full pre-migration tree is recoverable from the local Git commit
+`fd54099` (`Preserve legacy implementation and WP0 audit`); it has not been
+pushed. No WP1 work is included here.
 
 | WP | Scope | Acceptance criteria / evidence |
 |---|---|---|
-| 0 | Inventory, reproducibility, baseline | Complete source audit and dependency/API map; install/build/test workflow; eight small numerical baselines; Python/dependency versions; TEAM36 PDF/example reconciliation; tolerances, conservation and runtime/memory records. This checkout has the audit, versions, a locally built distribution, passing starter suite and TEAM36 table review. The eight production solver runs remain open because the Gmsh native library is unavailable. |
-| 1 | Geometry and material-owned mesh policies | Canonical topology and IDs; transformations/arcs; compatible shared-edge policy resolution; Gmsh transfinite/fallback diagnostics; tested triangles and quads only with appropriate scikit-fem elements; smooth size transition comparison documented. |
-| 2 | Structured/unstructured interface | Generic oriented `MeshInterface`; conforming trace first; then choose mortar/Nitsche/conservative projection from conditioning and conservation evidence; continuity, flux and patch tests. |
+| 0 | Inventory, reproducibility, baseline | Completed audit, initial architecture and TEAM36 review; original state preserved in Git. |
+| 0.5 | Structural migration and executable package | Completed module migration to `scikit_femm`, Gmsh 4.14.1 SDK setup, migrated examples, package metadata, and six passing tests; see `baseline.md`. The unavailable full-resolution numerical cases remain explicitly deferred rather than claimed as validated. |
+| 1 | Geometry and material-owned mesh policies | Canonical topology and IDs; transformations/arcs; compatible shared-edge policy resolution; Gmsh transfinite/fallback diagnostics; triangles and quads only with appropriate scikit-fem elements; smooth size transition comparison documented. |
+| 2 | Structured/unstructured interface | Generic oriented `MeshInterface`; conforming trace first; then choose mortar/Nitsche/conservative projection from conditioning and conservation evidence; continuity, flux, patch and refinement tests. |
 | 3 | Postprocessing | Consolidated evaluator/integrals; force/torque restrictions explicit; Joule loss from modeled electric field; analytic, energy/power and contour sensitivity validation. |
 | 4 | Electrostatics/EQS | Stationary electrostatics first; frequency and transient conduction/displacement models under one convention; planar/axisymmetric analytic RC/capacitance/interface tests. |
 | 5 | Nonlinear solver research | Baseline Picard and residual/state audit; derive consistent tangents; compare damped Newton/hybrid only for models with defined trial/commit state; report residual, convergence and runtime. |
-| 6 | Legacy removal and packaging | Remove only after migration tests and external-consumer assessment; package install, compatibility facade and per-file migration record. |
+| 6 | Legacy removal and packaging | Remove only after migration tests and external-consumer assessment; validated replacements and per-file migration record. |
 | 7 | TEAM36 v3.3 | Retain useful model, use structured refined Curie-point domain, reconcile local TEAM36 specification and compare a coupled transient against documented benchmark metrics. |
 
-## Reproducibility acceptance matrix
-
-Before production changes, capture each case using a small deterministic mesh,
-fixed dependency versions, solver tolerances, mesh counts, numerical errors,
-conservation metrics, wall time and peak memory. Freeze results only after
-independent checks; never adjust reference values to hide a regression.
+## Next acceptance work (not started)
 
 | Case | Baseline observable | Required check |
 |---|---|---|
@@ -35,9 +30,15 @@ independent checks; never adjust reference values to hide a regression.
 | Heat diffusion | temperature and integrated flux | analytical steady/transient check |
 | TEAM36 coupled | temperature/EM benchmark outputs | PDF values separated from assumptions; coupling power balance |
 
+WP0.5 captures executable representative cases for circuit-coupled
+axisymmetric magnetics, thermal backward Euler and reduced-mesh TEAM36 coupling.
+These do not close the harmonic eddy-current, nonlinear B-H, planar magnetic,
+conservation, full-resolution TEAM36, or performance/memory criteria. Extend the
+baseline matrix before modifying the corresponding production formulations.
+
 ## Per-change reporting
 
-For every future modified file, record path, exact changes, reason, commands
-run and outcomes, and remaining risks. Physical behavior changes require
-analytical/reference validation and decision notes. WP0 has not changed
-production source; its file-level record is in the completion report.
+For every change, record path, exact changes, motivation, commands and results,
+and remaining risks. Physical behavior changes require analytical/reference
+validation and a decision note. The WP0.5 file inventory is in `audit.md`; its
+measured results and limitations are in `baseline.md`.
