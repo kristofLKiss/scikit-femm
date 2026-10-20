@@ -760,3 +760,16 @@ fixed-mesh tolerance study at 1e-7/1e-9/1e-11 produces temperature rises
 by more than ten, with final changes 5.35e-7 K and 7.88e-9 relative.
 The test checks convergence rather than replacing the old observation with an
 arbitrary new target. Physical tables and the **2.48e7 J** reference are unchanged.
+# WP4 EQS completion — 2026-10-20
+
+After WP5, all 55 stationary electrostatic regressions passed following shared
+conductor extraction. Then 43 EQS cases passed, and the full suite passed
+**263 tests, zero skips/failures, 451 legacy deprecations, 15.11 s**. An additional
+importable CLI regression is included in the final WP6 full-suite run below.
+Analytical coverage: harmonic plate admittance/loss/power for P1/P2/Q1/Q2 in
+planar/axisymmetric geometry; complex floating current; layered total-current
+continuity and free interface charge; Neumann/Robin/gauges, passive Debye law;
+RC current charging/discharging, series-Robin RC, charge relaxation and BE
+refinement, manufactured complex source spatial refinement. Source links,
+equations, SI/phasor conventions and per-file risks are in `wp4-eqs.md`.
+

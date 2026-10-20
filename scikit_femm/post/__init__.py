@@ -2,3 +2,4 @@
 
 from .magnetic import *
 from .electrostatic import ElectrostaticPostprocessor, CapacitanceMatrixResult, capacitance_matrix
+from .eqs import EQSPostprocessor

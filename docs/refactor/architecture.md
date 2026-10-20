@@ -424,3 +424,12 @@ new physics-specific branch in the solver. See `wp5-solvers.md` for contracts,
 equations, measured cost and history restrictions. Fixed relaxation is honored;
 failure always raises and never commits material state.
 
+# WP4 EQS completion
+
+Stationary electrostatics and explicit harmonic/transient `EQSProblem` share
+`solvers/potential.py` for conductor constraints/gauges and `post/scalar.py`
+for FE reconstruction/metrics. EQS materials/boundaries/forms remain owned by
+`physics/electrostatic/`; `post/eqs.py` supplies E/D/J, losses and power/charge
+balance. The generic magnetic/thermal Solver has no EQS-specific branch.
+See `wp4-eqs.md` for equations, interfaces and polarization-state restrictions.
+

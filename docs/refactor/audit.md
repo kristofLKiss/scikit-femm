@@ -398,3 +398,13 @@ TEAM36 baseline now tests nonlinear tolerance convergence; its original
 observations remain documented. Full evidence and per-file risks are in
 `wp5-solvers.md`; 220 tests passed. No legacy source was deleted in WP5.
 
+# WP4 EQS audit supplement
+
+All new EQS source files are KEEP, with call sites and tests recorded in
+`wp4-eqs.md`. The shared potential constraint solver is used by stationary and
+EQS systems; static domain assembly and material tables are unchanged. New
+public entry points are EQSProblem, EQSMaterial, LinearEQSModel, DebyeEQSModel,
+EQSNeumannModel, EQSFloatingConductorModel, EQSRobinModel and EQSPostprocessor.
+No legacy file was removed in this phase; the entire suite passed 263 tests
+before the final example test.
+

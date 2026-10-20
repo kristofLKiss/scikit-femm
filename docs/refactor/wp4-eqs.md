@@ -65,3 +65,52 @@ axisymmetric geometries for P1/P2 and Q1/Q2 where applicable.
 
 No magnetic or thermal weak form, benchmark table, moving-interface method or
 WP7 mesh algorithm is changed by this completion milestone.
+
+## Executed validation and migration
+
+The extracted conductor solver first passed all 55 stationary electrostatic
+regressions. The EQS suite then passed 43 analytical cases; stationary plus
+EQS passed 98 tests with complex-cast warnings treated as errors. All 263 tests
+passed (15.11 s) before the final example test, with only legacy deprecations.
+The final full-suite total is recorded in baseline.md. No reference data was
+changed. The RC CLI ran successfully: harmonic current at 10 V and 3 rad/s
+`3.54167512752e-11 + j 2.125005076512e-10 A`, final BE discharge voltage
+`3.76889482873 V` at 2 s (dt=0.1 s, tau=2 s), power residual ~1e-24 W.
+
+* `solvers/potential.py` (new KEEP): real/complex conductor condensation,
+  finite gauges, disconnected-component compatibility and electrode reactions.
+  Graph connectivity uses absolute matrix entries to retain purely capacitive
+  connections without silently casting complex matrices to real.
+* `physics/electrostatic/problem.py`: delegates its existing conductor solve
+  to this shared implementation; all stationary equations and 55 tests remain.
+* `physics/electrostatic/eqs_materials.py` (new KEEP): passive reciprocal
+  conductivity/permittivity tensors, constant and Debye frequency laws,
+  Material subclass retaining MeshPolicy ownership.
+* `physics/electrostatic/eqs_boundaries.py` (new KEEP): normal total current,
+  integrated floating current and passive Robin conductance, in SI.
+* `physics/electrostatic/eqs.py` (new KEEP): labeled sparse harmonic and BE
+  assembly, initial conditions, coefficient snapshots and conservation data.
+* `post/eqs.py` (new KEEP): E/D/J, nodal free-charge loads, separated Ohmic and
+  dielectric loss, peak/RMS power and BE energy/algorithmic dissipation.
+* Physics/post `__init__.py`: export the new explicit EQS constructors.
+* `tests/test_eqs.py` (new KEEP): 44 cases including the CLI example; analytical
+  P1/P2/Q1/Q2 patches, planar/axisymmetric metric, dielectric interface current,
+  floating currents, Neumann/gauge/Robin signs, passive dispersion, free-charge
+  relaxation, RC charging/discharging, BE and spatial refinement, invalid data.
+* `examples/electrostatic/eqs_rc.py` (new KEEP): small executable harmonic/BE
+  example without Gmsh output, files or GUI.
+
+Performance: three sparse stiffness matrices plus vectors per assembly; BE
+currently reassembles to evaluate time-dependent sources/BCs and to verify
+unchanged epsilon/sigma. Numerical tolerances are 1e-10 default linear backward
+error; patches use ~1e-12 relative/absolute field and balance thresholds.
+Refinement tests compare to analytical exponentials/manufactured fields.
+No large-scale throughput or memory claim is made.
+
+Scope limits: transient dispersive polarization needs additional internal state
+and is rejected, not approximated by complex epsilon. Nonlinear/history laws,
+electrostatic forces and general external circuits are outside this linear
+milestone. RC Robin and floating-current tests validate simple electrical
+terminal behavior. `nodal_charge=Kepsilon V` is the weak free-charge load; it
+includes interface charge and is not an inferred pointwise density. For general
+charged media use one-sided D flux to distinguish electrode surface charge.

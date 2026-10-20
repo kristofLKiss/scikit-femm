@@ -86,3 +86,10 @@ WP4 EQS completion next, then WP6 cleanup/packaging and commit/push after a gree
 full suite. WP7 remains unapproved. The older milestone notes below describe
 historical scope; current solver acceptance is in `wp5-solvers.md`.
 
+# WP4 completion status
+
+Stationary, harmonic conduction/displacement and real nondispersive BE EQS are
+implemented and analytically validated. WP6 cleanup/packaging is authorized
+next. Transient dispersive polarization and nonlinear electric laws remain
+explicit extensions, not hidden approximations. WP7 has not started.
+

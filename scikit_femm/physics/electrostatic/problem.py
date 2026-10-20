@@ -3,14 +3,13 @@
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.sparse import coo_matrix, csr_matrix
-from scipy.sparse.csgraph import connected_components
+from scipy.sparse import csr_matrix
 from skfem import Basis, FacetBasis, MeshQuad, ElementTriP1, ElementTriP2, ElementQuad1, ElementQuad2, asm
 
 from ...core import LengthUnit, FemmFields
 from ...mesh.problem import skFemProblem, get_si
 from ...post.scalar import volume_weights
-from ...solvers.linear import solve_linear_system
+from ...solvers.potential import solve_potential_constraints
 from .materials import ElectrostaticMaterial, real_array, readonly, validate_permittivity
 from .boundaries import (
     ElectrostaticDirichletModel, ElectrostaticNeumannModel,
@@ -78,86 +77,23 @@ class ElectrostaticSystem:
     intorder: int
 
     def solve(self, *, gauges=None, residual_tolerance=1e-10):
-        n = self.basis.N
-        representatives = np.arange(n)
-        fixed, floating, robin_anchors = {}, {}, []
-        for name, boundary in self.boundaries.items():
-            if boundary.kind == 'dirichlet':
-                for dof, value in zip(boundary.dofs, boundary.values):
-                    if dof in fixed and abs(fixed[dof]-value) > 128*np.finfo(float).eps*max(abs(value), abs(fixed[dof])):
-                        raise ValueError('Conflicting Dirichlet potentials at a shared node.')
-                    fixed[int(dof)] = float(value)
-            elif boundary.kind == 'floating':
-                floating[name] = boundary.dofs
-            elif boundary.kind == 'robin' and np.any(boundary.alpha > 0):
-                robin_anchors.extend(boundary.dofs)
-        used = set(fixed)
-        for dofs in floating.values():
-            if used.intersection(map(int, dofs)):
-                raise ValueError('Independent fixed/floating conductors must not touch or overlap.')
-            used.update(map(int, dofs))
-            representatives[dofs] = dofs[0]
-        _, index_map = np.unique(representatives, return_inverse=True)
-        p = coo_matrix((np.ones(n), (np.arange(n), index_map)), shape=(n, int(index_map.max())+1)).tocsr()
-        matrix = (p.T @ self.matrix @ p).tocsr()
-        rhs = np.asarray(p.T @ self.rhs)
-        for name, dofs in floating.items():
-            rhs[index_map[dofs[0]]] += float(self.boundaries[name].values)
-        prescribed = {int(index_map[dof]): value for dof, value in fixed.items()}
-        _, labels = connected_components(matrix, directed=False)
-        anchor_ids = list(prescribed) + list(index_map[np.array(robin_anchors, dtype=int)])
-        anchored = set(labels[anchor_ids])
-        gauge_map = {}
-        for dof, value in (gauges or {}).items():
-            identifiers(np.asarray([dof]), n, 'Gauge DOFs')
-            value = real_array(value, 'Gauge potential')
-            if value.ndim:
-                raise ValueError('Gauge potential must be scalar.')
-            reduced = int(index_map[dof])
-            label = labels[reduced]
-            if label in anchored or label in gauge_map:
-                raise ValueError('Supply exactly one gauge per unanchored component only.')
-            gauge_map[label] = (reduced, float(value))
-        for label in np.unique(labels):
-            if label in anchored:
-                continue
-            selected = labels == label
-            load = rhs[selected]
-            tolerance = 128*np.finfo(float).eps*int(np.sum(selected))*np.sum(abs(load))
-            if abs(np.sum(load)) > tolerance:
-                raise ValueError('Incompatible charge/normal flux on a pure-Neumann component; a gauge cannot absorb charge.')
-            if label not in gauge_map:
-                raise ValueError('Pure-Neumann component requires an explicit potential gauge.')
-            dof, value = gauge_map[label]
-            prescribed[dof] = value
-        linear = solve_linear_system(matrix, rhs, prescribed=prescribed, residual_tolerance=residual_tolerance)
-        potential = readonly(p @ linear.solution)
-        reactions = readonly(self.matrix @ potential-self.rhs)
-        potentials, charges = {}, {}
-        fixed_counts = np.zeros(n, dtype=int)
-        for boundary in self.boundaries.values():
-            if boundary.kind == 'dirichlet':
-                fixed_counts[boundary.dofs] += 1
+        result = solve_potential_constraints(self.matrix, self.rhs, self.boundaries,
+            gauges=gauges, residual_tolerance=residual_tolerance)
+        potential, reactions = result.potential, result.reactions
+        potentials, charges = result.conductor_potentials, result.conductor_reactions
         normal_flux = 0.0
         for name, boundary in self.boundaries.items():
-            if boundary.kind in ('dirichlet', 'floating'):
-                values = potential[boundary.dofs]
-                scale = float(np.max(abs(values)))
-                if np.ptp(values) <= 128*np.finfo(float).eps*scale:
-                    potentials[name] = float(values[0])
-                if boundary.kind == 'floating' or np.all(fixed_counts[boundary.dofs] == 1):
-                    charges[name] = float(np.sum(reactions[boundary.dofs]))
-            elif boundary.kind == 'neumann':
+            if boundary.kind == 'neumann':
                 normal_flux += float(np.sum(boundary.weights*boundary.values))
             elif boundary.kind == 'robin':
                 fb = FacetBasis(self.basis.mesh, self.basis.elem, facets=boundary.facets,
                                  mapping=self.basis.mapping, dofs=self.basis.dofs, intorder=self.intorder)
                 normal_flux += float(np.sum(boundary.weights*(boundary.alpha*np.asarray(fb.interpolate(potential))-boundary.values)))
-        constrained = np.array(sorted(used), dtype=int)
+        constrained = result.constrained_dofs
         weights = volume_weights(self.basis, self.geomtype, self.depth)
         balance = float(np.sum(reactions[constrained])+np.sum(weights*self.charge_density)-normal_flux)
         return ElectrostaticSolution(self, potential, reactions, potentials, charges,
-                                     linear.scaled_free_residual, balance)
+                                     result.scaled_free_residual, balance)
 
 
 class ElectrostaticProblem(skFemProblem):
