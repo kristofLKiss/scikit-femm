@@ -7,7 +7,9 @@ WP2's conforming stage and owner-approved stationary mortar reference
 implementation are validated (36 further cases, 79 total passing). The method
 selection gate is closed by the owner's explicit instruction to implement
 mortar. Scope and measured acceptance evidence are in `wp2-mortar.md` and
-`baseline.md`. WP3 has not been started.
+`baseline.md`. The owner authorized WP3 next; it is in progress on
+`work/wp3-postprocessing`, with the pre-implementation design and acceptance
+plan in `wp3-postprocessing.md`. WP4 is not authorized.
 
 | WP | Scope | Acceptance criteria / evidence |
 |---|---|---|

@@ -2,6 +2,11 @@
 
 ## Environment
 
+WP3 pre-change rerun on the same host: 79 passed, zero failures/errors/skips,
+JUnit wall time 8.726 s. Compatible SDK and meshio were restored under target
+`.wp3tmp`; production code is unchanged at this checkpoint. The WP3 design and
+validation plan is in `wp3-postprocessing.md`.
+
 Captured on Windows x64, 2026-10-20, using
 `C:\Users\krist\AppData\Local\Programs\Python\Python312\python.exe`:
 

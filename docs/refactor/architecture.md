@@ -1,4 +1,10 @@
-# Package architecture through WP2 stationary mortar coupling
+# Package architecture through WP2; WP3 postprocessing in progress
+
+WP3 is authorized. Before implementation, the split and physical conventions
+are specified in [wp3-postprocessing.md](wp3-postprocessing.md): `post/base.py`,
+`fields.py`, `integrals.py`, `losses.py`, `stress.py`, with `magnetic.py` keeping
+current constructor imports. The implementation below records the accepted
+WP2 state until reconciled with WP3 validation.
 
 ## WP0.5 initial package layout (superseded in WP1)
 
