@@ -1,3 +1,23 @@
+# WP6 final regression and packaging status — 2026-10-20
+
+**285 passed, zero skipped/failed, zero warnings, 16.16 s**, using
+`python -m pytest -q -W error --junitxml=.wp4tmp/final.xml -o junit_family=xunit1`.
+The source/AST audit imports every package module without unresolved global
+names. All 55 extracted physical definitions and all TEAM36 data arrays match
+their pre-extraction versions (fingerprints in `wp6-packaging.md`). No mesh
+fixtures were added. Fixed-mesh TEAM36 tolerance convergence and its WP5 limit
+are both checked. The published energy reference remains **2.48e7 J**.
+
+The installable wheel built successfully, contains 68 archive entries without
+legacy/cache/native SDK files, and passed a separate installed-package EQS solve
+with free residual 2.6563e-17; Gmsh 4.14.1 native initialize/finalize also passed.
+See `wp6-packaging.md` for staged results, timings, migration and scope limits.
+WP5 and linear stationary/harmonic/transient WP4 are complete; WP7 is unstarted.
+
+---
+
+Historical design/audit and measured milestone records follow.
+
 # Baseline and reproducibility record through WP4 stationary electrostatics
 
 ## Environment
@@ -772,4 +792,3 @@ continuity and free interface charge; Neumann/Robin/gauges, passive Debye law;
 RC current charging/discharging, series-Robin RC, charge relaxation and BE
 refinement, manufactured complex source spatial refinement. Source links,
 equations, SI/phasor conventions and per-file risks are in `wp4-eqs.md`.
-

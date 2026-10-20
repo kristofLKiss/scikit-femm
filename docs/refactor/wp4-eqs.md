@@ -93,7 +93,7 @@ changed. The RC CLI ran successfully: harmonic current at 10 V and 3 rad/s
 * `post/eqs.py` (new KEEP): E/D/J, nodal free-charge loads, separated Ohmic and
   dielectric loss, peak/RMS power and BE energy/algorithmic dissipation.
 * Physics/post `__init__.py`: export the new explicit EQS constructors.
-* `tests/test_eqs.py` (new KEEP): 44 cases including the CLI example; analytical
+* `tests/test_eqs.py` (new KEEP): 45 cases including the CLI example and zero-measure-axis Robin gauge; analytical
   P1/P2/Q1/Q2 patches, planar/axisymmetric metric, dielectric interface current,
   floating currents, Neumann/gauge/Robin signs, passive dispersion, free-charge
   relaxation, RC charging/discharging, BE and spatial refinement, invalid data.

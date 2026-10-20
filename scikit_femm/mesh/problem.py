@@ -1,42 +1,13 @@
-"""
-The goal of this module is to write out the given geometry into a FEMM's lua
-script.  The code generated one snapshot from the created model, which can be
-run during the Optimization.
-
-The original FEMM code has separate scripting commands for the geometry
-generation in different subfields
-
-"""
-import csv
-import math
-import time
-from email.policy import default
-from pickletools import float8
+"""Geometry-to-Gmsh and labeled scalar mesh facade shared by physics."""
 
 import gmsh
-import meshio
-# from fontTools.merge.util import first
-from skfem.io import from_meshio
-from copy import copy
-from enum import Enum
-from math import asin, degrees
-from pathlib import Path
-from string import Template
 from typing import Union
-from collections import defaultdict
-from typing import List, Tuple, Any
 import numpy as np
-from scipy.sparse import bmat, csr_matrix
-from numpy.ma.core import empty_like, equal
-from numpy.matlib import empty
-from ..geometry.primitives import Geometry, Node, Line, CircleArc
-from ..coupling.circuits import FieldCircuit, CircuitNetwork, SourceKind
-from ..core.general import Material, AutoMeshOption, Boundary, LengthUnit, FemmFields, AnalysisDomain
-from skfem import *
-import matplotlib.pyplot as plt
+from ..geometry.primitives import Node
+from ..core.general import Material, AutoMeshOption, Boundary, LengthUnit, AnalysisDomain
+from skfem import Basis, FacetBasis
 
 ## ---------------------------------- GEOMETRY CLASSES------------------------------------------------------------- ##
-from ..geometry.entities import skfem_arc, skfem_blocklabel, skfem_node, skfem_segment
 from .gmsh_geometry import GmshGeometryMixin
 from .tags import PhysicalTagMixin
 from .unstructured import UnstructuredMeshMixin
@@ -744,32 +715,6 @@ class skFemProblem(GmshGeometryMixin, PhysicalTagMixin, UnstructuredMeshMixin, T
     def has_nonlinear_boundaries(self) -> bool:
         return False
 
-    # # problem commands for the magnetic problem
-    # def magnetic_problem(self, freq, unit: LengthUnit, type,*,dtype=None, precision=1e-6, depth=1, acsolver=0, domain=0,polyord=1):
-    #     """
-    #      Definition of the magnetic problem, like probdef(0,'inches','axi',1e-8,0,30);
-    #
-    #      :param freq: Frequency in Hertz (required)
-    #      :param unit: "inches","millimeters","centimeters","mils","meters, and"micrometers" (required)
-    #      :param type: "planar", "axi" (required)
-    #      :param dtype: expected datatype of the calculation. If not explicitly given, it'll be pulled from domain and freq info
-    #      :param precision: 1e-8 (required)
-    #      :param depth: depth of the analysis (not mandatory)
-    #      :param acsolver: the selected acsolver for the problem TODO:TBI - currently only successive approx using Picard with adaptive under-relaxation
-    #      :param domain: 0 - frequency domain solution, 1 - time domain solution
-    #      :param polyord: polynomial order of the element type
-    #
-    #     """
-    #     self.unit = get_si(unit)
-    #     self.field = FemmFields.MAGNETIC
-    #     self.domain = (domain if isinstance(domain, AnalysisDomain) else AnalysisDomain(domain))
-    #     self.elemtype = {1: ElementTriP1(),2: ElementTriP2(),3:ElementTriP3(),4:ElementTriP4()}.get(polyord,ElementTriP1())
-    #     self.geomtype = type
-    #     self.frequency = float(freq)
-    #     self.omega = 2.0 * np.pi * self.frequency
-    #     self.depth = depth*self.unit
-    #     self.precision = precision
-    #     self.init_problem(out_file=self.out_file)
 
 
 

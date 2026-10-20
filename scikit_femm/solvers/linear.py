@@ -1,6 +1,7 @@
 """Generic sparse direct solve with exact Dirichlet elimination and residual."""
 
 from dataclasses import dataclass
+from inspect import signature
 import warnings
 
 import numpy as np
@@ -50,10 +51,12 @@ def solve_linear_system(matrix, rhs, *, prescribed=None, residual_tolerance=1e-1
                         if (np.iscomplexobj(reduced.data) or np.iscomplexobj(lifted)
                                 or np.linalg.norm(difference.data) > 128*np.finfo(float).eps*np.linalg.norm(reduced.data)):
                             raise ValueError('MINRES requires a real symmetric matrix and RHS.')
-                        vector[free], info = minres(reduced, lifted, rtol=residual_tolerance,
+                        tolerance_key = 'rtol' if 'rtol' in signature(minres).parameters else 'tol'
+                        vector[free], info = minres(reduced, lifted, **{tolerance_key: residual_tolerance},
                                                    maxiter=maxiter, M=preconditioner)
                     else:
-                        vector[free], info = gmres(reduced, lifted, rtol=residual_tolerance,
+                        tolerance_key = 'rtol' if 'rtol' in signature(gmres).parameters else 'tol'
+                        vector[free], info = gmres(reduced, lifted, **{tolerance_key: residual_tolerance},
                                                   atol=0, maxiter=maxiter, M=preconditioner)
                     if info != 0:
                         raise ValueError(f'{method} did not converge (info={info}).')

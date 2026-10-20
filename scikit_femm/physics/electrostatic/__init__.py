@@ -1,4 +1,4 @@
-"""Stationary real electrostatics; spectral/time EQS is a separate formulation."""
+"""Stationary electrostatics and explicit harmonic/transient EQS formulations."""
 
 from .materials import (
     EPSILON_0, ElectrostaticMaterial, ElectrostaticConstitutiveModel,

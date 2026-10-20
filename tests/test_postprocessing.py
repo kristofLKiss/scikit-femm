@@ -9,7 +9,7 @@ from skfem import Basis, ElementTriP1, ElementTriP2, ElementQuad1, ElementQuad2,
 
 from scikit_femm.core import AnalysisDomain, LengthUnit
 from scikit_femm.coupling import CurrentSource, VoltageSource, FieldCircuit
-from scikit_femm.physics.magnetic.problem import (
+from scikit_femm.physics.magnetic import (
     MagneticProblem, MagneticMaterial, LinearIsotropicModel, LosslessBHCurveModel,
 )
 from scikit_femm.post import (

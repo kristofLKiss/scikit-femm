@@ -1,6 +1,6 @@
 """Harmonic and backward-Euler conduction/displacement scalar potentials."""
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from inspect import signature
 
 import numpy as np

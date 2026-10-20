@@ -15,7 +15,7 @@ from scikit_femm.mesh import (
     InterfaceError, InterfaceKind, InterfaceMapping, InterfaceMetric,
     MeshInterface, PolylineTrace, build_conforming_interface,
 )
-from scikit_femm.physics.thermal.problem import heat_stiffness_axisym, heat_stiffness_planar
+from scikit_femm.physics.thermal import heat_stiffness_axisym, heat_stiffness_planar
 
 
 def _split_mesh(mesh_type=MeshTri, n=4):

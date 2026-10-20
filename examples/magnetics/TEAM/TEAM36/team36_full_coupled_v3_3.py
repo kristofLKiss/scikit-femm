@@ -33,30 +33,18 @@ before implementing a strong fixed-point loop inside each thermal time step.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from types import MethodType
-from typing import Any, Callable, Optional
-import inspect
-import warnings
+from typing import Callable, Optional
+
+from scikit_femm.benchmarks.team36 import TEAM36_H_TABLE, TEAM36_MU20_TABLE, TEAM36_LAMBDA_T_C, TEAM36_LAMBDA_W_MK, TEAM36_CP_T_C, TEAM36_CP_J_KGK, steel_sigma_from_temperature_k, steel_sigma_from_temperature_c, team36_min_skin_depth_cm
+from scikit_femm.coupling.transfer import element_centers, element_measures, subdomain_elements, NodalFieldToSelectedElementCenters, ElementwiseP0ToElementCenters, localize_element_array
 
 import matplotlib.pyplot as plt
 import numpy as np
 
-from scipy.sparse import bmat, csr_matrix
-from scipy.spatial import cKDTree
-from skfem import (
-    Basis,
-    FacetBasis,
-    ElementTriP0,
-    ElementTriP1,
-    ElementTriP2,
-    ElementTriP3,
-    ElementTriP4,
-    BilinearForm,
-    LinearForm,
-)
+from skfem import Basis, ElementTriP1, ElementTriP2, ElementTriP3, ElementTriP4
 
 from scikit_femm.geometry.primitives import Geometry, Line, Node
-from scikit_femm.core.general import Boundary, BoundaryModel, FemmFields, LengthUnit, AnalysisDomain
+from scikit_femm.core.general import Boundary, FemmFields, LengthUnit, AnalysisDomain
 from scikit_femm.mesh.problem import skFemProblem, get_si
 from scikit_femm.solvers import Solver
 from scikit_femm.physics.magnetic import (
@@ -66,17 +54,7 @@ from scikit_femm.physics.magnetic import (
     LinearIsotropicModel,
     Team36TemperatureMagneticModel,
 )
-from scikit_femm.physics.thermal import (
-    HeatMaterial,
-    HeatProblem,
-    HeatFluxModel,
-    TemperatureDependentThermalModel,
-    HeatConvectionRadiationModel,
-    heat_convection_lhs,
-    heat_convection_rhs,
-    heat_convection_lhs_axisym,
-    heat_convection_rhs_axisym,
-)
+from scikit_femm.physics.thermal import HeatMaterial, HeatProblem, HeatFluxModel, TemperatureDependentThermalModel, HeatConvectionRadiationModel
 
 MU0 = 4.0 * np.pi * 1e-7
 STEFAN_BOLTZMANN = 5.670374419e-8
@@ -86,150 +64,6 @@ STEFAN_BOLTZMANN = 5.670374419e-8
 # TEAM36 tabulated data
 # -----------------------------------------------------------------------------
 
-TEAM36_H_TABLE = np.array([
-    0.0,
-    500.0,
-    1000.0,
-    1500.0,
-    2000.0,
-    2500.0,
-    3000.0,
-    4000.0,
-    8000.0,
-    15900.0,
-    23900.0,
-    39900.0,
-    79700.0,
-    159400.0,
-    239100.0,
-    318800.0,
-    358700.0,
-    398500.0,
-    477000.0,
-    557000.0,
-], dtype=float)
-
-TEAM36_MU20_TABLE = np.array([
-    0.0,
-    350.0,
-    500.0,
-    600.0,
-    525.0,
-    450.0,
-    390.0,
-    305.0,
-    164.0,
-    89.2,
-    62.3,
-    39.7,
-    21.0,
-    11.1,
-    7.80,
-    6.10,
-    5.50,
-    5.10,
-    4.40,
-    3.90,
-], dtype=float)
-
-TEAM36_RHOEL_T_C = np.array([
-    0.0, 100.0, 200.0, 300.0, 400.0, 500.0, 600.0, 700.0,
-    800.0, 900.0, 1000.0, 1100.0, 1200.0, 1400.0, 1470.0, 1500.0,
-], dtype=float)
-
-TEAM36_RHOEL_OHM_M = np.array([
-    1.77e-7, 2.38e-7, 3.12e-7, 4.00e-7, 5.10e-7, 6.35e-7, 7.55e-7, 9.50e-6,
-    1.11e-6, 1.16e-6, 1.19e-6, 1.22e-6, 1.24e-6, 1.25e-6, 1.30e-6, 1.30e-6,
-], dtype=float)
-
-TEAM36_LAMBDA_T_C = np.array([
-    0.0, 100.0, 200.0, 300.0, 400.0, 500.0, 600.0, 700.0, 750.0,
-    800.0, 900.0, 1000.0, 1100.0, 1200.0, 1400.0, 1470.0, 1800.0,
-], dtype=float)
-
-TEAM36_LAMBDA_W_MK = np.array([
-    48.1, 48.1, 46.5, 44.0, 41.0, 38.5, 36.0, 31.4, 28.5,
-    26.7, 25.9, 26.7, 28.0, 29.8, 35.0, 39.0, 39.0,
-], dtype=float)
-
-TEAM36_CP_T_C = np.array([
-    0.0, 50.0, 100.0, 200.0, 300.0, 400.0, 500.0, 600.0,
-    650.0, 700.0, 710.0, 720.0, 730.0, 747.0, 760.0, 770.0,
-    775.0, 780.0, 785.0, 787.0, 790.0, 800.0, 850.0, 900.0,
-    1000.0, 1100.0, 1200.0, 1300.0, 1302.0, 1304.0, 1306.0, 1308.0,
-    1310.0, 1312.0, 1314.0, 1316.0, 1318.0, 1320.0, 1322.0, 1324.0,
-    1326.0, 1328.0, 1330.0, 1332.0, 1334.0, 1336.0, 1338.0, 1340.0,
-    1342.0, 1344.0, 1346.0, 1348.0, 1350.0, 1352.0, 1354.0, 1356.0,
-    1358.0, 1360.0, 1362.0, 1364.0, 1366.0, 1368.0, 1370.0, 1372.0,
-    1374.0, 1376.0, 1378.0, 1380.0, 1382.0, 1384.0, 1386.0, 1388.0,
-    1390.0, 1392.0, 1394.0, 1396.0, 1398.0, 1400.0, 1402.0, 1404.0,
-    1406.0, 1408.0, 1410.0, 1412.0, 1414.0, 1416.0, 1418.0, 1420.0,
-    1422.0, 1424.0, 1426.0, 1428.0, 1430.0, 1432.0, 1434.0, 1436.0,
-    1438.0, 1440.0, 1442.0, 1444.0, 1446.0, 1448.0, 1450.0, 1452.0,
-    1454.0, 1456.0, 1458.0, 1460.0, 1462.0, 1464.0, 1466.0, 1468.0,
-    1470.0, 1472.0, 1474.0, 1476.0, 1478.0, 1480.0, 1482.0, 1484.0,
-    1486.0, 1488.0, 1490.0, 1492.0, 1494.0, 1496.0, 1498.0, 1500.0,
-    1600.0, 1700.0, 1800.0,
-], dtype=float)
-
-TEAM36_CP_J_KGK = np.array([
-    481.06, 486.09, 494.04, 522.93, 561.03, 599.13, 669.89, 720.13,
-    749.86, 808.89, 870.02, 919.84, 1170.0, 1470.0, 1620.2, 1699.8,
-    1660.2, 1630.7, 1589.7, 1520.7, 1459.7, 1353.0, 979.40, 766.15,
-    658.02, 655.97, 661.93, 709.69, 709.72, 709.75, 709.78, 709.81,
-    709.85, 709.89, 709.93, 709.99, 710.05, 710.12, 710.21, 710.33,
-    710.48, 710.68, 710.93, 711.27, 711.72, 712.30, 713.07, 714.07,
-    715.37, 717.05, 719.21, 721.98, 725.49, 729.92, 735.47, 742.39,
-    750.94, 761.45, 774.26, 789.77, 808.42, 830.68, 857.04, 888.05,
-    924.25, 966.18, 1014.4, 1069.4, 1131.6, 1201.5, 1279.3, 1365.3,
-    1459.5, 1561.7, 1671.8, 1789.1, 1913.0, 2042.6, 2176.8, 2314.3,
-    2453.4, 2592.5, 2729.7, 2863.1, 2990.8, 3110.5, 3220.5, 3318.7,
-    3403.6, 3473.4, 3527.0, 3563.3, 3581.6, 3581.6, 3563.4, 3527.1,
-    3473.6, 3403.8, 3319.1, 3220.9, 3111.0, 2991.2, 2863.7, 2730.3,
-    2593.1, 2454.1, 2315.0, 2177.6, 2043.5, 1913.9, 1790.1, 1672.8,
-    1562.8, 1460.6, 1366.5, 1280.6, 1202.8, 1133.0, 1070.8, 1015.9,
-    967.70, 925.83, 889.69, 858.73, 832.42, 810.22, 791.63, 776.17,
-    820.00, 890.11, 900.16,
-], dtype=float)
-
-
-def steel_sigma_from_temperature_k(T_k: Any) -> np.ndarray:
-    T_c = np.asarray(T_k, dtype=float) - 273.15
-    rho = np.interp(T_c, TEAM36_RHOEL_T_C, TEAM36_RHOEL_OHM_M)
-    return 1.0 / rho
-
-
-def steel_sigma_from_temperature_c(T_c: Any) -> np.ndarray:
-    rho = np.interp(np.asarray(T_c, dtype=float), TEAM36_RHOEL_T_C, TEAM36_RHOEL_OHM_M)
-    return 1.0 / rho
-
-
-def team36_min_skin_depth_m(frequency_hz: float) -> float:
-    """Smallest skin depth implied by the TEAM36 material tables.
-
-    Conservative estimate:
-        delta = sqrt(2/(omega*mu*sigma))
-
-    using:
-        mu = mu0*max(mu_r_20C_table)
-        sigma = max(1/rho_el(T))
-
-    This intentionally uses the largest tabulated relative permeability and
-    largest tabulated conductivity, therefore it gives the smallest plausible
-    skin depth from the available tables.
-    """
-    omega = 2.0 * np.pi * float(frequency_hz)
-    if omega <= 0.0:
-        raise ValueError("frequency_hz must be positive.")
-
-    mu_r_max = float(np.max(TEAM36_MU20_TABLE[TEAM36_MU20_TABLE > 0.0]))
-    sigma_max = float(np.max(1.0 / TEAM36_RHOEL_OHM_M))
-
-    return float(np.sqrt(2.0 / (omega * MU0 * mu_r_max * sigma_max)))
-
-
-def team36_min_skin_depth_cm(frequency_hz: float) -> float:
-    return 100.0 * team36_min_skin_depth_m(frequency_hz)
 
 
 
@@ -719,81 +553,6 @@ def plot_problem_mesh(problem, *, title="TEAM36 mesh", save_path=None):
 # Runtime compatibility helpers
 # -----------------------------------------------------------------------------
 
-def make_heat_problem_nonlinear_boundary_ready(problem: HeatProblem):
-    """Attach nonlinear-boundary support to a HeatProblem instance.
-
-    This does not modify the thermal package implementation.  It only patches the returned object
-    if its source class does not yet accept assemble_boundaries(u_iter=...).
-    """
-
-    if not hasattr(problem, "has_nonlinear_boundaries"):
-        def _has_nonlinear_boundaries(self):
-            return any(
-                bool(getattr(bc.model, "is_nonlinear", False))
-                for bc in self.boundaries.values()
-            )
-
-        problem.has_nonlinear_boundaries = MethodType(_has_nonlinear_boundaries, problem)
-
-    sig = inspect.signature(problem.assemble_boundaries)
-
-    if "u_iter" in sig.parameters:
-        return problem
-
-    def _assemble_boundaries_with_u_iter(self, *, u_iter=None):
-        basis = Basis(self.skmesh, self.elemtype)
-        Kb_total = None
-        rb_total = None
-        D_all = []
-        x = np.zeros(basis.N, dtype=self.dtype)
-
-        for name, bc in self.boundaries.items():
-            model = bc.model
-            runtime = self.boundary_runtime.get(name, {})
-
-            fields = {
-                **self.fields,
-                **runtime,
-                "depth": self.depth,
-                "geomtype": self.geomtype,
-                "u_iter": u_iter,
-            }
-
-            if model.boundary_type == "probe":
-                continue
-
-            if model.boundary_type == "weak":
-                fbasis = FacetBasis(self.skmesh, self.elemtype, facets=name)
-                Kb, rb = model.assemble(fbasis, **fields)
-
-                if Kb is not None:
-                    Kb_total = Kb if Kb_total is None else Kb_total + Kb
-
-                if rb is not None:
-                    rb_total = rb if rb_total is None else rb_total + rb
-
-            elif model.boundary_type == "constraint":
-                dofs = basis.get_dofs(name)
-                val = model.constraint_values(dofs, **fields)
-
-                if val is None:
-                    continue
-
-                idx = dofs.all()
-                x[idx] = val
-                D_all.extend(idx)
-
-            else:
-                raise ValueError(
-                    f"Unknown boundary_type={model.boundary_type!r} "
-                    f"on boundary {name!r}."
-                )
-
-        D_all = np.unique(np.asarray(D_all, dtype=int)) if D_all else None
-        return Kb_total, rb_total, D_all, x
-
-    problem.assemble_boundaries = MethodType(_assemble_boundaries_with_u_iter, problem)
-    return problem
 
 
 # -----------------------------------------------------------------------------
@@ -1092,7 +851,6 @@ def build_team36_heat_problem(
         dtype=np.float64,
     )
     heat_problem.fields["T"] = params.initial_temperature_k
-    make_heat_problem_nonlinear_boundary_ready(heat_problem)
 
     return heat_problem, geom, thermal_boundaries
 
@@ -1149,205 +907,20 @@ def build_team36_problems(
 # EM -> heat-source coupling
 # -----------------------------------------------------------------------------
 
-def element_centers(mesh):
-    """Return element centers with shape (dim, n_elements)."""
-    return mesh.p[:, mesh.t].mean(axis=1)
 
 
-def triangle_areas(mesh):
-    """Return 2D triangle areas for MeshTri-like meshes."""
-    p = mesh.p
-    t = mesh.t
-
-    x0 = p[0, t[0]]
-    y0 = p[1, t[0]]
-    x1 = p[0, t[1]]
-    y1 = p[1, t[1]]
-    x2 = p[0, t[2]]
-    y2 = p[1, t[2]]
-
-    return 0.5 * np.abs(
-        (x1 - x0) * (y2 - y0)
-        - (x2 - x0) * (y1 - y0)
-    )
 
 
-def element_measures(problem):
-    """Return physical element measures.
-
-    planar:
-        area * depth
-
-    axi:
-        2*pi*r_center*area
-    """
-    area = triangle_areas(problem.skmesh)
-
-    if problem.geomtype == "planar":
-        return float(getattr(problem, "depth", 1.0)) * area
-
-    if problem.geomtype == "axi":
-        centers = element_centers(problem.skmesh)
-        r = np.maximum(centers[0], 1.0e-12)
-        return 2.0 * np.pi * r * area
-
-    raise NotImplementedError(
-        f"element_measures is not implemented for geomtype={problem.geomtype!r}."
-    )
 
 
-def subdomain_elements(problem, material_name: str):
-    if material_name not in problem.skmesh.subdomains:
-        raise KeyError(f"Subdomain {material_name!r} not found in mesh.")
-
-    return np.asarray(problem.skmesh.subdomains[material_name], dtype=int)
 
 
-@dataclass
-class NodalFieldToSelectedElementCenters:
-    """Interpolate a nodal field to selected destination element centers."""
-
-    src_problem: object
-    dst_problem: object
-    dst_elements: Optional[np.ndarray] = None
-
-    def __post_init__(self):
-        centers = element_centers(self.dst_problem.skmesh)
-
-        if self.dst_elements is not None:
-            centers = centers[:, np.asarray(self.dst_elements, dtype=int)]
-
-        basis_src = Basis(self.src_problem.skmesh, self.src_problem.elemtype)
-        self.P = basis_src.probes(centers)
-
-    def __call__(self, u_src):
-        return np.asarray(self.P @ np.asarray(u_src).reshape(-1)).reshape(-1)
 
 
-@dataclass
-class ElementwiseP0ToElementCenters:
-    """Interpolate elementwise P0 values to destination element centers.
-
-    The preferred path uses scikit-fem's exact element finder through
-    ``Basis(..., ElementTriP0()).probes(points)``.
-
-    In coupled calculations the source mesh may contain only the physical
-    groups written by gmsh/meshio.  If one or more destination element centers
-    are numerically outside that source mesh, scikit-fem raises:
-
-        ValueError: Point is outside of the mesh.
-
-    For q_em -> q_heat this should not stop the run: both meshes describe the
-    same billet, but small geometry/physical-group mismatches can occur after
-    splitting the EM billet into a skin shell.  In that case this class falls
-    back to nearest-source-element-center sampling.  The fallback can be
-    restricted to selected source elements, e.g. billet_core + billet_shell,
-    so it does not accidentally sample air or copper.
-    """
-
-    src_mesh: object
-    dst_mesh: object
-    dst_elements: Optional[np.ndarray] = None
-    src_elements: Optional[np.ndarray] = None
-    allow_nearest_fallback: bool = True
-
-    def __post_init__(self):
-        centers = element_centers(self.dst_mesh)
-
-        if self.dst_elements is not None:
-            centers = centers[:, np.asarray(self.dst_elements, dtype=int)]
-
-        self.centers = centers
-        self.P = None
-        self.nearest_src_elements = None
-        self.transfer_mode = "p0_probe"
-
-        try:
-            basis_src_p0 = Basis(self.src_mesh, ElementTriP0())
-            self.P = basis_src_p0.probes(centers)
-            return
-        except ValueError as exc:
-            if not self.allow_nearest_fallback:
-                raise
-
-            message = str(exc)
-            if "outside of the mesh" not in message:
-                raise
-
-        src_centers = element_centers(self.src_mesh)
-
-        if self.src_elements is None:
-            candidate_elements = np.arange(self.src_mesh.t.shape[1], dtype=int)
-        else:
-            candidate_elements = np.asarray(self.src_elements, dtype=int)
-
-        if candidate_elements.size == 0:
-            raise ValueError("Nearest fallback requested, but src_elements is empty.")
-
-        tree = cKDTree(src_centers[:, candidate_elements].T)
-        _, nearest_local = tree.query(centers.T)
-
-        self.nearest_src_elements = candidate_elements[np.asarray(nearest_local, dtype=int)]
-        self.transfer_mode = "nearest_element_center"
-
-        warnings.warn(
-            "ElementwiseP0ToElementCenters: scikit-fem probes failed because "
-            "at least one destination point was outside the source mesh. "
-            "Using nearest source element-center fallback.  This is acceptable "
-            "as a robust q_em -> q_heat fallback, but check the EM/thermal "
-            "geometry overlap if it happens unexpectedly.",
-            RuntimeWarning,
-            stacklevel=2,
-        )
-
-    def __call__(self, values_src_elem):
-        values = np.asarray(values_src_elem).reshape(-1)
-
-        if self.transfer_mode == "p0_probe":
-            return np.asarray(self.P @ values).reshape(-1)
-
-        return values[self.nearest_src_elements].reshape(-1)
 
 
-def as_full_element_array(problem, material_name: str, values_local, *, fill=0.0):
-    n_total = problem.skmesh.t.shape[1]
-    elems = subdomain_elements(problem, material_name)
-    values = np.asarray(values_local, dtype=float).reshape(-1)
-
-    if values.size != elems.size:
-        raise ValueError(
-            f"Expected {elems.size} local values for {material_name!r}, "
-            f"got {values.size}."
-        )
-
-    out = np.full(n_total, fill, dtype=float)
-    out[elems] = values
-    return out
 
 
-def localize_element_array(problem, material_name: str, values, *, default=0.0):
-    elems = subdomain_elements(problem, material_name)
-    n_total = problem.skmesh.t.shape[1]
-    n_local = elems.size
-
-    if values is None:
-        return np.full(n_local, default, dtype=float)
-
-    if np.isscalar(values):
-        return np.full(n_local, float(values), dtype=float)
-
-    arr = np.asarray(values, dtype=float).reshape(-1)
-
-    if arr.size == n_total:
-        return arr[elems]
-
-    if arr.size == n_local:
-        return arr
-
-    raise ValueError(
-        f"Cannot localize array of length {arr.size}; expected {n_total} "
-        f"total elements or {n_local} local elements."
-    )
 
 
 def magnetic_material_runtime_value(problem, material_name: str, key: str, default=0.0):

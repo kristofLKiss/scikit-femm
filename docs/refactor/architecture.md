@@ -1,3 +1,30 @@
+# Current architecture after WP6 — 2026-10-20
+
+```text
+materials/base.py -> materials/mesh_policy.py
+core/general.py -> materials/base.py (identity-preserving reexport)
+physics/{magnetic,thermal}/{materials,boundaries,forms,problem}.py
+physics/electrostatic/{materials,boundaries,forms,problem,eqs_materials,eqs_boundaries,eqs}.py
+physics/*/problem.py -> mesh/* + physics-local models/forms
+solvers/{linear,nonlinear,potential,solver}.py -> problem contracts, no physics branch
+post/* -> shared scalar reconstruction + physics snapshots/evaluators
+coupling/{circuits,mortar,transfer}.py -> shared meshes/forms; no example import
+benchmarks/team36.py -> immutable-original benchmark inputs and material helpers
+examples/* -> public package APIs and reusable benchmark/transfer helpers
+```
+
+The canonical Material is `scikit_femm.materials.Material` in materials/base.py.
+MagneticMaterial, HeatMaterial, ElectrostaticMaterial and EQSMaterial subclass it
+and own MeshPolicy. Public physics facades retain constructors; material models,
+boundary models and weak forms are no longer bundled in problem modules.
+Legacy alternate copies and unreachable assembly are retired through Git.
+See `wp6-packaging.md` and the exhaustive source inventory for validation and
+the remaining physical restrictions. Historical milestone notes follow below.
+
+---
+
+Historical design/audit and measured milestone records follow.
+
 # Package architecture through WP4 stationary electrostatics
 
 WP4's stationary electrostatic milestone is implemented and validated with
@@ -432,4 +459,3 @@ for FE reconstruction/metrics. EQS materials/boundaries/forms remain owned by
 `physics/electrostatic/`; `post/eqs.py` supplies E/D/J, losses and power/charge
 balance. The generic magnetic/thermal Solver has no EQS-specific branch.
 See `wp4-eqs.md` for equations, interfaces and polarization-state restrictions.
-

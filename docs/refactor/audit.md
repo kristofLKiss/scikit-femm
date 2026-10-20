@@ -1,3 +1,21 @@
+# WP6 authoritative inventory supplement — 2026-10-20
+
+See [every-source inventory](wp6-source-inventory.md) for the complete current
+classification, static consumers, reachability, risk, destination and tests.
+Material/base, magnetic/thermal materials-boundaries-forms, reusable TEAM36 data
+and volume transfer are extracted without changing physical definitions/data.
+Three duplicate/comment-only files are explicitly retired, unreachable nested
+mesh assembly and a shadowed duplicate geometry method are removed. The public
+physics constructors remain; consumers migrate away from accidental exports.
+Evidence, fingerprints, packaging and all test outcomes are in wp6-packaging.md;
+the per-file Hungarian report covers all changes since 3517569. The full suite
+passes 285 tests with zero warnings under -W error. Earlier audit sections are
+historical observations, preserved for traceability.
+
+---
+
+Historical design/audit and measured milestone records follow.
+
 # Source and repository audit through WP4 stationary electrostatics
 
 ## Scope, repository state and preserved source
@@ -407,4 +425,3 @@ public entry points are EQSProblem, EQSMaterial, LinearEQSModel, DebyeEQSModel,
 EQSNeumannModel, EQSFloatingConductorModel, EQSRobinModel and EQSPostprocessor.
 No legacy file was removed in this phase; the entire suite passed 263 tests
 before the final example test.
-

@@ -137,3 +137,11 @@ Remaining limits: numerical tangent storage/assembly cost is unsuitable for
 large meshes; no Newton history law without a validated trial tangent; legacy
 anisotropic Aphi and general circuit measure conventions are unchanged. Their
 physical review is not silently folded into solver refactoring.
+# WP6 migration note
+
+After the validated WP5 checkpoint, constitutive/boundary/form definitions moved
+to separate physics modules with identical ASTs. Material now lives in
+materials/base.py; public physics facades retain constructor names. Five further
+solver cases validate backward-Euler nonlinear circuits and old/new SciPy
+iterative tolerance keyword APIs. The final combined suite passes 285 tests
+without warnings. See wp6-packaging.md for fingerprints and migration details.

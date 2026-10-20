@@ -81,14 +81,6 @@ class Geometry:
             self.nodes[index] = item.rotate_about(node, angle, degrees=degrees)
             self.update_nodes(self.nodes[index])
 
-    def append_node(self, new_node):
-        """Appends the node to the node list only if its not exists, gives back that node object"""
-        for i in range(len(self.nodes)):
-            if self.nodes[i].distance_to(new_node) < self.precision:
-                return self.nodes[i]
-
-        self.nodes.append(new_node)
-        return new_node
 
     def add_node(self, node):
         # self.nodes.append(copy(node))
@@ -189,6 +181,10 @@ class Geometry:
         return next((x for x in self.nodes if x.id == id), None)
 
     def import_dxf(self, dxf_file):
+        try:
+            import ezdxf
+        except ImportError as error:
+            raise ImportError('DXF import requires the optional scikit-femm[dxf] dependency.') from error
         try:
             doc = ezdxf.readfile(str(dxf_file))
         except OSError:

@@ -15,7 +15,7 @@ from scikit_femm.mesh import (
     build_conforming_interface, build_stationary_interface,
 )
 from scikit_femm.coupling import DirichletData, build_mortar_coupling
-from scikit_femm.physics.thermal.problem import heat_stiffness_planar, heat_stiffness_axisym
+from scikit_femm.physics.thermal import heat_stiffness_planar, heat_stiffness_axisym
 
 
 def _pair(n0=3, n1=5, families=("tri", "quad"), *, x0=(0.0, 1.0), x1=(1.0, 2.0), nx=None):
@@ -134,7 +134,7 @@ def test_axisymmetric_nonmatching_patch_and_radial_measure(families, record_prop
 
 
 def test_complex_harmonic_production_blocks_are_preserved(record_property):
-    from scikit_femm.physics.magnetic.problem import magnetic_stiffness_planar, magnetic_mass_frqdomain_planar
+    from scikit_femm.physics.magnetic import magnetic_stiffness_planar, magnetic_mass_frqdomain_planar
 
     bases = _pair(4, 7)
     trace = build_stationary_interface(bases[0], "interface", bases[1], "interface")
@@ -347,7 +347,7 @@ def test_rank_deficiency_and_singular_physics_fail_without_regularization():
 
 
 def test_axisymmetric_magnetic_uniform_bz_patch(record_property):
-    from scikit_femm.physics.magnetic.problem import magnetic_stiffness_axisym
+    from scikit_femm.physics.magnetic import magnetic_stiffness_axisym
 
     bases = []
     for index, n in enumerate((4, 7)):

@@ -326,7 +326,7 @@ class NonlinearBHCurveEnergyPostprocessor(NonlinearPostprocessor):
 
             mat = problem.materials[mat_name]
             model = getattr(mat, "constitutive_model", None)
-            from ..physics.magnetic.problem import LosslessBHCurveModel
+            from ..physics.magnetic import LosslessBHCurveModel
             if getattr(mat, 'is_history_dependent', False) or not isinstance(model, LosslessBHCurveModel):
                 raise ValueError('BH energy supports only reversible LosslessBHCurveModel materials.')
 

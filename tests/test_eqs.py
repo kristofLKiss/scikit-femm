@@ -286,3 +286,12 @@ def test_importable_rc_example():
     harmonic, history = run()
     assert harmonic.scaled_free_residual < 1e-12
     assert history.steps[-1].conductor_potentials['electrode'] == pytest.approx(10/1.05**20, rel=2e-12)
+
+
+def test_zero_measure_axis_robin_does_not_remove_potential_gauge():
+    p = make_problem(geomtype='axi', sigma=0.)
+    p.boundaries = {'left': Boundary('left', EQSRobinModel(1.))}
+    with pytest.raises(ValueError, match='explicit potential gauge'):
+        p.solve_frequency(3)
+    solution = p.solve_frequency(3, gauges={0: 0})
+    np.testing.assert_array_equal(solution.potential, 0)

@@ -1,6 +1,6 @@
 """Gmsh-backed geometry-to-mesh problem facade and mesh utilities."""
 
-from .problem import *
+from .problem import skFemProblem, get_si
 from .size_fields import apply_material_mesh_fields
 from .interface import (
     InterfaceError, InterfaceKind, InterfaceMapping, InterfaceMetric,

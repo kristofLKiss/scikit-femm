@@ -14,7 +14,7 @@ from skfem.helpers import dot, grad
 
 from scikit_femm.coupling.circuits import CurrentSource, FieldCircuit, VoltageSource
 from scikit_femm.core.general import AnalysisDomain, LengthUnit
-from scikit_femm.physics.thermal.problem import ConstantThermalModel, heat_stiffness_planar
+from scikit_femm.physics.thermal import ConstantThermalModel, heat_stiffness_planar
 
 
 @pytest.mark.integration
@@ -132,6 +132,9 @@ def test_team36_weak_coupling_reduced_mesh_smoke(tmp_path, monkeypatch, record_p
     assert np.all(changes[1] < changes[0]/10)
     assert changes[-1, 0] < 1e-5  # K, tolerance convergence on a fixed mesh
     assert changes[-1, 1]/heat_sources.max() < 1e-6
+    # Residual-converged reference established in WP5 before WP6 extraction.
+    assert rise == pytest.approx(14.4536888779, rel=1e-7)
+    assert float(heat_sources.max()) == pytest.approx(120842771.9780, rel=1e-7)
 
 
 @BilinearForm

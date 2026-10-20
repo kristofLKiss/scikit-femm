@@ -1,3 +1,16 @@
+# Completed authorized sequence — 2026-10-20
+
+WP5 solver fixes/extensions, WP4 harmonic/transient EQS completion and WP6
+validated extraction/legacy retirement/packaging are complete. The full suite
+passes 285 cases with warnings treated as errors. Installed-wheel validation
+passes. The owner authorized commit/push after these checks. WP7 remains
+unstarted; the full TEAM36 rewrite and structured Curie mesh are not included.
+See `wp6-packaging.md` for the run ledger and source/per-file migration reports.
+
+---
+
+Historical design/audit and measured milestone records follow.
+
 # Refactor roadmap
 
 WP0.5 and WP1 are accepted. WP2's supported stationary step is complete. The full
@@ -92,4 +105,3 @@ Stationary, harmonic conduction/displacement and real nondispersive BE EQS are
 implemented and analytically validated. WP6 cleanup/packaging is authorized
 next. Transient dispersive polarization and nonlinear electric laws remain
 explicit extensions, not hidden approximations. WP7 has not started.
-

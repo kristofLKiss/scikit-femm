@@ -1,5 +1,7 @@
 """Material constitutive definitions and mesh policies."""
 
+from .base import Material, AutoMeshOption
+
 from .mesh_policy import (
     BoxRefinement,
     ConstantMeshPolicy,
@@ -11,6 +13,7 @@ from .mesh_policy import (
 )
 
 __all__ = [
+    "Material", "AutoMeshOption",
     "BoxRefinement",
     "ConstantMeshPolicy",
     "MeshPolicy",

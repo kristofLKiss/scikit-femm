@@ -5,7 +5,7 @@ from copy import deepcopy
 from time import perf_counter
 import numpy as np
 
-from skfem import Basis, condense, solve
+from skfem import Basis, condense
 
 from ..core.general import AnalysisDomain
 from .linear import solve_linear_system
@@ -20,7 +20,7 @@ class Solver:
         - step/time/sweep handling
         - runtime source and boundary evaluation
         - external fields, currently omega
-        - linear or Picard solve
+        - linear or residual-validated Picard/Newton/hybrid solve
         - history-dependent material state update after convergence
 
     The problem object must provide:
@@ -783,7 +783,8 @@ class Solver:
             self.update_iteration_fields(value[:nfield])
             self.solution = self.unpack_field_solution(value).copy()
             self.converged, self.n_iter = True, iteration
-            self.residual_history.append(error)
+            if not self.residual_history or self.residual_history[-1] != error:
+                self.residual_history.append(error)
             return self.solution
 
         if is_linear:

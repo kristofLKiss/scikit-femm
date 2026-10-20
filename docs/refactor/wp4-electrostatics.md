@@ -1,3 +1,13 @@
+# Follow-up status
+
+This note describes the stationary milestone. The later harmonic/transient EQS
+completion is implemented and validated in [wp4-eqs.md](wp4-eqs.md); current
+architecture, package validation and migration are in [wp6-packaging.md](wp6-packaging.md).
+
+---
+
+Historical design/audit and measured milestone records follow.
+
 # WP4 stationary electrostatics: design, implementation and validation
 
 The owner authorized the electrostatic base problem, materials/models and

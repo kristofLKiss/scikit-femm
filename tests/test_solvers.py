@@ -12,11 +12,11 @@ from scikit_femm.core import AnalysisDomain, LengthUnit, Boundary
 from scikit_femm.solvers import Solver
 from scikit_femm.solvers.linear import solve_linear_system
 from scikit_femm.solvers.nonlinear import numerical_tangent, real_blocks, from_real_blocks
-from scikit_femm.physics.magnetic.problem import (
+from scikit_femm.physics.magnetic import (
     MagneticProblem, MagneticMaterial, LosslessBHCurveModel, MagneticDirichletModel,
     Team36TemperatureMagneticModel,
 )
-from scikit_femm.physics.thermal.problem import (
+from scikit_femm.physics.thermal import (
     HeatProblem, HeatMaterial, TemperatureDependentThermalModel, HeatDirichletModel,
 )
 
@@ -196,7 +196,7 @@ def test_temperature_dependent_conduction_and_capacity(method, record_property):
 @pytest.mark.parametrize('temperature', [750., 770., 790.])
 @pytest.mark.parametrize('method', ['picard', 'newton', 'hybrid'])
 def test_curie_model_external_temperature_and_conductivity(temperature, method):
-    from examples.magnetics.TEAM.TEAM36.team36_full_coupled_v3_3 import (
+    from scikit_femm.benchmarks.team36 import (
         TEAM36_H_TABLE, TEAM36_MU20_TABLE, steel_sigma_from_temperature_c,
     )
     p = magnetic_case()
@@ -250,3 +250,36 @@ def test_failed_newton_tangent_falls_back_to_picard():
     s = Solver(p, times=[0, 1], nonlinear_method='newton', relaxation=.5, max_iter=150)
     s.solve()
     assert s.converged
+
+
+@pytest.mark.parametrize('method', ['gmres', 'minres'])
+def test_legacy_scipy_iterative_tolerance_keyword(monkeypatch, method):
+    import scikit_femm.solvers.linear as linear
+    received = []
+    def old_solver(matrix, rhs, *, tol, maxiter, M, atol=None):
+        received.append(tol)
+        return np.linalg.solve(matrix.toarray(), rhs), 0
+    monkeypatch.setattr(linear, method, old_solver)
+    result = linear.solve_linear_system(csr_matrix([[2., 1.], [1., 0.]]), np.array([1., 2.]), method=method)
+    assert received == [1e-10]
+    assert result.scaled_free_residual < 1e-14
+
+
+@pytest.mark.parametrize('method', ['picard', 'newton', 'hybrid'])
+def test_nonlinear_backward_euler_current_circuit(method):
+    from scikit_femm.coupling import CurrentSource, FieldCircuit
+    p = magnetic_case()
+    p.define_problem(0, LengthUnit.METERS, 'planar', domain=AnalysisDomain.TIME, precision=1e-9)
+    p.materials['solid'].Sigma, p.materials['solid'].J = 2., 0.
+    p.materials['solid'].circuit = 'coil'
+    p.add_field_circuit(FieldCircuit(name='coil', materials=['solid'],
+        source=CurrentSource(name='ramp', value=lambda time: time)))
+    times = [0, .1, .3]
+    s = Solver(p, times=times, nonlinear_method=method, relaxation=.5, max_iter=200)
+    previous = s.initial_vector()
+    for k in range(1, len(times)):
+        u = s.solve_step(k, u_prev=previous, transient=True)
+        current = p.evaluate_circuit_currents(u, u_prev=previous, dt=times[k]-times[k-1], transient=True)['coil']
+        assert current == pytest.approx(times[k], rel=3e-9)
+        assert s.converged and s.residual_history[-1] < p.precision
+        previous = u

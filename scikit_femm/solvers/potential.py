@@ -36,7 +36,7 @@ def solve_potential_constraints(matrix, rhs, boundaries, *, gauges=None, residua
                 fixed[int(dof)] = np.asarray(value).item()
         elif boundary.kind == 'floating':
             floating[name] = boundary.dofs
-        elif boundary.kind == 'robin' and np.any(boundary.alpha > 0):
+        elif boundary.kind == 'robin' and np.any(boundary.alpha*boundary.weights > 0):
             robin_anchors.extend(boundary.dofs)
     used = set(fixed)
     for dofs in floating.values():
