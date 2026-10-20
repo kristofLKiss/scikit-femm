@@ -9,11 +9,11 @@ selection gate is closed by the owner's explicit instruction to implement
 mortar. Scope and measured acceptance evidence are in `wp2-mortar.md` and
 `baseline.md`. The owner authorized WP3 next; it is implemented and validated
 on `work/wp3-postprocessing`, ready for acceptance (126 passing tests). Design,
-migration, equations and limits are in `wp3-postprocessing.md`. WP4 is not started
-and requires separate authorization. The owner has now authorized the WP4
-stationary electrostatics milestone (base problem, materials/models and post).
-It is in progress on `work/wp4-electrostatics`; EQS frequency/time behavior is
-deferred to a separate WP4 step. See `wp4-electrostatics.md`. WP5 is not started.
+migration, equations and limits are in `wp3-postprocessing.md`. The owner then
+authorized the WP4 stationary electrostatic milestone (base problem, materials/
+models and post). It is implemented and validated on `work/wp4-electrostatics`:
+181 tests pass, including 55 new cases. EQS frequency/time behavior remains a
+separate WP4 step. See `wp4-electrostatics.md`. WP5 is not started.
 
 | WP | Scope | Acceptance criteria / evidence |
 |---|---|---|
@@ -22,12 +22,20 @@ deferred to a separate WP4 step. See `wp4-electrostatics.md`. WP5 is not started
 | 1 | Geometry and material-owned mesh policies | Completed; canonical geometry container and metadata adapters separated; Gmsh geometry, tags, unstructured mesh and transfinite responsibilities separated; characterization/regression tests pass for primitives, arcs, transforms, material labels/tags, triangles/quads, four adjacent policy regions, shared edges, local refinement and progression grading. Default meshing path and physics unchanged; see WP1 sections in `architecture.md`, `audit.md` and `baseline.md`. |
 | 2 | Structured/unstructured interface | Conforming stage and approved stationary mortar step completed for scalar P1/Q1 coincident straight-sided traces: common integration, modified/periodic multiplier spaces, endpoint/Dirichlet elimination, sparse equations and reference solve, rank/conditioning checks, real/complex planar/axisymmetric patches, flux conservation, independent Gmsh meshes and refinement. 79 tests pass. Moving interfaces remain future-ready metadata, not moving equations. Explicit scope extensions are listed below. |
 | 3 | Postprocessing | Implemented: single direct FE evaluator, focused integral/loss/stress modules with compatible constructors, physical depth/radius factors, reversible BH quadrature, full induced+circuit electric field, peak/RMS/DC/BE loss, explicit copper/iron categories, checked contour force/torque and planar weighted alternative. 47 new cases, 126 total pass; analytical/reference errors, power balances, contour sensitivity and refinement recorded. Scope limits below remain explicit. |
-| 4 | Electrostatics/EQS | Stationary electrostatics first; frequency and transient conduction/displacement models under one convention; planar/axisymmetric analytic RC/capacitance/interface tests. |
+| 4 | Electrostatics/EQS | Stationary milestone implemented: real V-based planar/axisymmetric Poisson, Material-owned MeshPolicy with isotropic/anisotropic/external-table epsilon models, volume charge, fixed-V/normal-D/Robin/floating conductors, conservative electrode charge, E/D/energy/capacitance and reciprocal Maxwell C matrix. Analytical patches, dielectric interfaces, gauges/conservation, refinement, Gmsh triangle/quad routes and FEMM square reference pass (181 total cases). Frequency/transient EQS conduction/displacement and RC/relaxation tests remain a separate milestone. |
 | 5 | Nonlinear solver research | Baseline Picard and residual/state audit; derive consistent tangents; compare damped Newton/hybrid only for models with defined trial/commit state; report residual, convergence and runtime. |
 | 6 | Legacy removal and packaging | Remove only after migration tests and external-consumer assessment; validated replacements and per-file migration record. |
 | 7 | TEAM36 v3.3 | Retain useful model, use structured refined Curie-point domain, reconcile local TEAM36 specification and compare a coupled transient against documented benchmark metrics. |
 
 ## Later acceptance work (not started)
+
+WP4 stationary limits: only real linear SPD, history-free dielectric response;
+P1/P2 and Q1/Q2 on validated straight-sided meshes. EQS frequency/time behavior,
+complex/dispersive or nonlinear/history constitutive laws, polarization models,
+periodic/open-boundary transformations and electrostatic force/torque are not
+implemented here. No material/formulation changes were made to magnetic/thermal
+workflows. The stationary milestone is ready for acceptance; it does not close
+all of WP4's later EQS requirements or authorize WP5.
 
 WP2 extension boundaries: automatic multi-domain crosspoints, interior trace
 Dirichlet splitting, higher-order/vector/DG/curved adapters, nonidentity phase

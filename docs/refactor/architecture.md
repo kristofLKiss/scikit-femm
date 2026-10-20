@@ -1,9 +1,10 @@
-# Package architecture through WP3 postprocessing
+# Package architecture through WP4 stationary electrostatics
 
-WP4 stationary electrostatics is now authorized and in progress. Its planned
-modules, weak form, signs and acceptance tests are specified before code in
-`wp4-electrostatics.md`. The historical WP3 architecture below is retained
-until the WP4 validation record is reconciled.
+WP4's stationary electrostatic milestone is implemented and validated with
+181 passing tests. The modules, weak form, signs and acceptance tests were
+specified before code in `wp4-electrostatics.md`. EQS frequency/time remains
+a separate WP4 milestone. Historical migration/WP3 sections below are retained;
+the current electrostatic layer is described at the end.
 
 WP3 is implemented and validated (126 passing cases). The split and physical
 conventions were specified before implementation in
@@ -157,10 +158,14 @@ Exception-safe lifecycle ownership remains unaddressed in WP1.
 | `scikit_femm.mesh.nonconforming` | `build_stationary_interface`, `StationaryInterface`; independent scalar P1/Q1 traces and common intersection quadrature |
 | `scikit_femm.physics.magnetic` | magnetic materials/constitutive models, boundary models, `MagneticProblem` and existing formulation helpers |
 | `scikit_femm.physics.thermal` | thermal materials/models, `HeatProblem`, thermal weak-form helpers |
+| `scikit_femm.physics.electrostatic` | `ElectrostaticProblem/System/Solution`, `ElectrostaticMaterial`, `ElectrostaticConstitutiveModel`, `IsotropicPermittivityModel`, `AnisotropicPermittivityModel`, `TabulatedPermittivityModel`, fixed-V/normal-D/Robin boundary models, `FloatingConductorModel`, `EPSILON_0` |
 | `scikit_femm.coupling` | `CurrentSource`, `VoltageSource`, `FieldCircuit`, `CircuitNetwork`; lazy mortar exports `DirichletData`, `MortarCoupling`, `MortarSystem`, `MortarSolution`, `MortarDiagnostics`, `build_mortar_coupling` |
 | `scikit_femm.solvers` | `Solver` |
+| `scikit_femm.solvers.linear` | generic `solve_linear_system`, `LinearSolveResult`; exact Dirichlet elimination and scaled free-residual diagnostics |
 | `scikit_femm.post` | existing postprocessor constructors, `MagneticFieldEvaluator`, `JouleLossEvaluator/Report`, `ConductorSample`, `MaxwellStressEvaluator`, `WeightedStressEvaluator`, `StressResult/Mask`, `harmonic_stress_mask`; also exported by compatibility module `post.magnetic` |
 | `scikit_femm.visualization` | geometry/field plotting, export and thermal-history animation |
+| `scikit_femm.post.scalar` | `ScalarFieldEvaluator`, native value/gradient maps, scalar validation and physical quadrature weights |
+| `scikit_femm.post.electrostatic` | `ElectrostaticPostprocessor`, `capacitance_matrix`, `CapacitanceMatrixResult`; also exported from `post` |
 
 The migration does not retain old `Project.*` import paths. All tracked Python
 examples now import `scikit_femm`; `rg` checks are part of final validation.
@@ -341,4 +346,71 @@ and weighted-stress refinement. Migration and source links are in
 `wp3-postprocessing.md`, measurements in `baseline.md`, and all file changes
 in `audit.md`. Remaining physical limits include the unchanged anisotropic
 Aphi form/circuit measure conventions, lossy/history-dependent stored energy
-and moving-band/axisymmetric weighted stress. WP4 is not started.
+and moving-band/axisymmetric weighted stress. This records the WP3 checkpoint.
+
+## WP4 actual stationary electrostatic architecture
+
+```text
+physics/electrostatic/materials.py    Material subclass and linear dielectric laws
+physics/electrostatic/boundaries.py   fixed V, normal D, Robin, charge-driven conductor
+physics/electrostatic/forms.py        metric-explicit Poisson and boundary forms
+physics/electrostatic/problem.py      stationary assembly, conductor/gauge topology
+physics/electrostatic/__init__.py     public constructors
+solvers/linear.py                    generic sparse Dirichlet solve/residual
+post/scalar.py                       common scalar FE probes/physical weights
+post/electrostatic.py                 solved-snapshot E/D/energy/charge/capacitance
+examples/electrostatic/capacitor.py    planar and circular-plate SI examples
+```
+
+```mermaid
+graph TD
+  core[core.Material and Boundary] --> emat[electrostatic.materials and boundaries]
+  policy[materials.mesh_policy] --> emat
+  geom[existing mesh.problem CAD facade] --> estat[electrostatic.problem]
+  emat --> estat
+  forms[electrostatic.forms] --> estat
+  scalar[post.scalar] --> estat
+  linear[solvers.linear] --> estat
+  scalar --> magpost[existing post.fields magnetic evaluator]
+  scalar --> epost[post.electrostatic]
+  estat --> snapshot[ElectrostaticSolution snapshot]
+  snapshot --> epost
+  epost --> example[capacitor example]
+```
+
+ElectrostaticMaterial derives directly from core.Material and inherits its
+optional material-owned MeshPolicy; permittivity laws stay physics-specific.
+Their output is absolute SI (n_elements,2,2) real SPD tensors, while user
+constructors take relative isotropic/principal permittivities. External tables
+remain linear in V; only evaluated external scalar/element fields are read.
+No material history/nonlinear solver is introduced in this milestone.
+
+ElectrostaticProblem inherits the existing CAD/label/mesh facade, including
+stable physical groups and the triangle/quad MeshPolicy routes. It owns a
+separate `domain='static'` assembly/solve API. No enum overloading of harmonic
+electrostatics or physics-specific branch in the generic time/Picard Solver is
+added. Conforming material interfaces share existing DOFs. Ideal floating
+electrodes collapse exterior trace DOFs with a sparse Boolean map and prescribed
+total charge; pure-Neumann components require compatible loads and explicit
+gauges. A generic sparse direct Dirichlet helper provides residual/singularity
+diagnostics without knowing electrostatic physics.
+
+The stationary weak form and postprocessing use depth or exact 2*pi*r once.
+Scalar V has no Aphi/r term or radius clamp. Generic scalar probe/weight code
+was extracted from post.fields into post.scalar; old helper imports and all
+magnetic curls remain valid. Assembly snapshots retain read-only V, dielectric
+tensors, source arrays and boundary data for reproducible E/D/energy/charge
+evaluation after external parameters change. Raw gradient flux is distinct
+from conservative electrode reaction charge, with explicit shared-corner limits.
+The Maxwell capacitance matrix reuses one assembly for unit-voltage columns,
+without modifying boundaries or correcting reciprocity/row sums afterwards.
+
+The 55 new cases and all 126 prior cases pass. Validated domains are planar/
+axisymmetric real stationary linear dielectrics, isotropic/rotated anisotropic/
+external-table models and scalar P1/P2/Q1/Q2 elements. Electrode/Poisson patches,
+normal/tangential interface continuity, charge/energy balances, floating/gauge
+conditions, multi-terminal capacitance, refinement, Gmsh tags/policies and the
+FEMM square-capacitor reference are covered. Sources, usage, assumptions and
+limits are in `wp4-electrostatics.md`, measurements in `baseline.md`, all file
+changes in `audit.md`. EQS, history/nonlinear/complex laws, general periodic/open
+boundaries, electrostatic forces and curved geometry are not claimed implemented.

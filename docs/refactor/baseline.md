@@ -1,10 +1,11 @@
-# Baseline and reproducibility record through WP3 postprocessing
+# Baseline and reproducibility record through WP4 stationary electrostatics
 
 ## Environment
 
-WP4 stationary electrostatics is in progress. Pre-implementation source is
-`57eb0be`; the design/validation plan is in `wp4-electrostatics.md`. Numerical
-results will be appended after running the accepted suite and new cases.
+WP4 stationary electrostatics is implemented and validated. Pre-implementation
+source is `57eb0be`, design checkpoint `9c8429d`, source checkpoint `98a96c0`.
+The equations/API/limits are in `wp4-electrostatics.md`; measured results follow
+the historical WP3 section below.
 
 WP3 pre-change rerun on the same host: 79 passed, zero failures/errors/skips,
 JUnit wall time 8.726 s. Compatible SDK and meshio were restored under target
@@ -566,4 +567,177 @@ no reusable mesh fixture is saved.
 Remaining scope and migration restrictions are explicit in
 `wp3-postprocessing.md`. Full-resolution TEAM36 and historical physics-baseline
 gaps remain open. No material property was altered, and the benchmark energy
-remains `2.48e7 J`. WP4 has not been started.
+remains `2.48e7 J`. This records the WP3 checkpoint; the subsequent WP4 step follows.
+
+## WP4 stationary electrostatic validation
+
+Final command on the same pinned Windows/Python environment:
+
+```powershell
+$sdk = (Resolve-Path '.wp4tmp/gmsh-4.14.1-Windows64-sdk/lib').Path
+$env:PYTHONPATH = "$((Resolve-Path '.').Path);$sdk;.wp4tmp/deps"
+$env:PATH = "$sdk;$env:PATH"
+& 'C:\Users\krist\AppData\Local\Programs\Python\Python312\python.exe' -m pytest -q --junitxml=.wp4tmp/all-results.xml -o junit_family=xunit1
+```
+
+**181 passed, 17 existing warnings in 6.17 s** (JUnit 6.167 s), no failures,
+errors or skips. All 126 prior cases are unchanged; 55 cases in
+`tests/test_electrostatic.py` are new. Warnings remain the NumPy matlib pending
+deprecation and 16 existing scikit-fem `.value` notices. Python 3.12.2, SciPy
+1.16.2, scikit-fem 11.0.0, NumPy 2.3.4, Gmsh 4.14.1 and meshio 5.3.5 remain
+unchanged. Runtime `epsilon_0=8.8541878188e-12 F/m` was printed and verified.
+SDK/meshio/JUnit artifacts are temporary under the target, not tracked.
+
+### Analytical plates, dielectric interfaces and constitutive laws
+
+Eight P1/P2/Q1/Q2 planar/axisymmetric plate cases have V=3 across a gap,
+epsilon_r=4, with exact linear potential. Planar dimensions: gap 2, width 1,
+depth 0.4; `C=4*epsilon_0*0.4/2`. Axisymmetric plates span r=[0,2], gap 1;
+`C=4*epsilon_0*4*pi`. Axis potential is not artificially set to zero.
+
+| Observable | Worst measured error | Test threshold |
+|---|---:|---|
+| Plate nodal V | `3.0421e-14 V` | absolute `<2e-12` |
+| Reaction capacitance | relative `5.1775e-14` | relative `2e-12`; raw-flux and energy definitions also checked |
+| Global charge balance, normalized by C*3 | `7.0440e-14` | `<2e-12` |
+| Free-system scaled residual | checked `<1e-13` | default solver acceptance `1e-10` |
+| Rotated anisotropic D-vector norm | relative `1.4448e-14` | `<1e-11` |
+| Three-electrode C symmetry | relative `1.7735e-16` | `<1e-13` |
+| Three-electrode C row sum | relative `3.5122e-15` | `<1e-12` |
+
+Four two-layer dielectric cases use epsilon_r=2/5 with equal unit thicknesses,
+exact series capacitance `depth/(1/epsilon_1+1/epsilon_2)`. Shared FE DOFs are
+unchanged. Interface potential/tangential-E continuity and opposite normal-D
+balance are checked against 1e-11/1e-12 normalized roundoff budgets. Per-material
+energy sums to the total; empty selections give zero. No redundant coupling
+constraint or new meshing method is used.
+
+Eight rotated-anisotropic patches use principal epsilon_r=(2,7), angle 30 deg
+and V=2*x+3*y. Axisymmetric rho=D_r/r on r=[1,3] supplies the exact source.
+The near-cancelled D_r component is assessed using the whole vector norm,
+not division by its near-zero component. Four quadratic P2/Q2 planar/axisymmetric
+Poisson patches have V=x^2+y^2 and rho=-4*epsilon or -6*epsilon, respectively.
+They verify the physical energy and source/electrode-work identity. The latter
+is `2W=V^T*(rhs+reaction)` for these no-Robin cases, with error/epsilon_0 <1e-11.
+
+The external-parameter table case freezes epsilon_r(T), then changes T after
+solving: old postprocessing remains unchanged and the new capacitance scales
+4/3 as expected. Material inherits core.Material and mesh_policy unchanged.
+Tests reject negative/zero/nonfinite/complex or nonsymmetric/non-SPD material
+data, absent/out-of-range table inputs, nonlinear/history laws, incomplete/
+overlapping domains and mismatched FE types. Constant table-end extrapolation
+is tested only when explicitly requested; no default extrapolation is added.
+
+### Boundary, conductor, gauge and matrix checks
+
+Normal D signs and Robin `q_n=alpha*V-source` are checked with V=x, both with
+fixed and Robin left reference. Pure-Neumann V=x needs an explicit gauge;
+incompatible charge is rejected even with a gauge. Disconnected components
+require separate references. Fixed/floating overlap, conflicting corner V,
+negative Robin alpha, ambiguous corner reaction queries and a zero-area floating
+axis are rejected. The generic sparse solver also validates complex algebra,
+all-fixed systems, singular blocks and invalid residual/DOF inputs.
+
+The floating-conductor reference consists of two unit-width dielectric gaps
+separated by an excluded ideal conductor. With outer potentials 0 and 2 and
+epsilon_r=4, the neutral conductor is at V=1. Imposing
+Q=0.6*epsilon*depth shifts it to V=1.3, with charge absolute error <1e-24 C and
+global balance/epsilon_0 <1e-12. A two-electrode matrix equals
+`C*[[1,-1],[-1,1]]`. A three-electrode two-hole geometry verifies symmetry,
+positive semidefiniteness (two positive eigenvalues and one gauge mode), zero
+row sums, `Q=C*V`, `W=V^T*C*V/2`, and no mutation of original boundary data.
+No symmetry/row-sum correction or penalty hides an assembly error.
+
+Two actual Gmsh cases use centimeter CAD geometry and physical depth 1 m,
+ElectrostaticMaterial-owned structured policies, named material/boundary groups,
+and P2 triangle or Q2 quad import. Capacitance matches epsilon_0*0.01/0.02
+within relative 2e-12. Default quadrature degree is `2*element.maxdeg+2`,
+with explicit order override. Direct solves have no iterative stopping rule;
+the free residual is normalized by `||A_free.data||*||u_free||+||lifted_rhs||`.
+
+### Manufactured refinement
+
+On the unit square use V=sin(pi*x)*sin(pi*y), epsilon_r=4,
+rho=2*epsilon*pi^2*V and zero exterior potential. Errors below are unweighted
+potential L2 and gradient seminorm, with nominal h=1/n.
+
+| Family | n | L2 error | Gradient error | Scaled free residual |
+|---|---:|---:|---:|---:|
+| P1 | 4 | `7.90946e-2` | `8.38546e-1` | `3.4755e-17` |
+| P1 | 8 | `2.11339e-2` | `4.31798e-1` | `2.0883e-17` |
+| P1 | 16 | `5.37750e-3` | `2.17536e-1` | `8.9862e-18` |
+| Q1 | 4 | `3.03921e-2` | `5.01368e-1` | `3.6728e-17` |
+| Q1 | 8 | `7.60100e-3` | `2.51514e-1` | `2.1207e-17` |
+| Q1 | 16 | `1.90057e-3` | `1.25874e-1` | `1.4495e-17` |
+
+Successive L2 error ratios must exceed 3, gradient ratios 1.8: approximately
+second- and first-order convergence. Axisymmetric coaxial capacitors on r=[1,2],
+length 1 use V=log(r)/log(2) and `C=2*pi*epsilon/log(2)`. Four cells are retained
+in z while refining r; reaction capacitance and raw boundary gradient flux
+are reported separately.
+
+| Family | radial n | V L2 error | C relative error | Raw electrode flux relative error |
+|---|---:|---:|---:|---:|
+| P1 | 8 | `1.18285e-3` | `7.01785e-4` | `3.33255e-2` |
+| P1 | 16 | `3.05272e-4` | `1.75794e-4` | `1.62374e-2` |
+| P1 | 32 | `8.45006e-5` | `4.39703e-5` | `8.01528e-3` |
+| Q1 | 8 | `1.17489e-3` | `7.02547e-4` | `3.29833e-2` |
+| Q1 | 16 | `2.94620e-4` | `1.75991e-4` | `1.60518e-2` |
+| Q1 | 32 | `7.37116e-5` | `4.40201e-5` | `7.91838e-3` |
+
+Tests require ratios >3 for L2/capacitance, >1.8 for raw flux, finest C error
+<1e-4. Algebraic charge balance remains near roundoff while raw flux converges
+more slowly. No Aphi metric/axis regularization is imported into this scalar V
+formulation; it uses the exact 2*pi*r measure.
+
+### FEMM reference and executable example
+
+The [FEMM electrostatics tutorial](https://www.femm.info/doku/doku.php?id=electrostaticstutorial)
+reports approximately 90.66 pF for concentric square conductors of side 2/4 cm,
+air and depth 1 m. Reproduce the quarter L-shaped dielectric with symmetry
+boundaries, then multiply charge by four. P1 results are:
+
+| Grid n across 2 cm | Full capacitance | Scaled free residual |
+|---:|---:|---:|
+| 16 | `91.3924081 pF` | `9.8707e-18` |
+| 32 | `90.9180893 pF` | `4.9655e-18` |
+| 64 | `90.7338365 pF` | `2.7097e-18` |
+
+The finest result differs by about 0.08145% from the published approximate
+default-mesh value; the predeclared comparison bound is 2%. Refinement changes
+decrease. This is an independently meshed numerical reference comparison, not
+a FEMM executable or identical-mesh comparison. FEMM's historical epsilon_0
+rounding is not substituted for SciPy's recorded constant.
+
+`python -m examples.electrostatic.capacitor` was executed successfully for both
+geometries (two additional importable example tests are included above):
+
+| Geometry | C [F] | W [J] at 10 V | Plate Q [C] | Scaled free residual |
+|---|---:|---:|---:|---:|
+| Planar | `5.31251269128e-11` | `2.65625634564e-9` | `5.31251269128e-10` | `9.6987e-18` |
+| Axisymmetric | `8.34487542151e-11` | `4.17243771076e-9` | `8.34487542151e-10` | `9.2836e-18` |
+
+### Complete WP4 run ledger and limits
+
+| Stage | Executed result | Interpretation |
+|---|---|---|
+| Accepted suite before new source | 126 passed, 17 warnings, 9.74 s | Source checkpoint 57eb0be |
+| Scalar probe extraction | 126 passed, 17 warnings, 5.20 s | Magnetic behavior preserved before electrostatic equations |
+| First electrostatic suite | 3 failed, 34 passed, 1 warning, 1.98 s | Near-cancelled anisotropic D_r caused component-relative error normalization to overstate roundoff; vector-norm error is the appropriate criterion |
+| Norm-scaled D and invalid-input/coax/matrix cases | 49 passed, 1 warning, 1.88 s | Same 1e-11 vector error threshold; no production/reference/material change to mask failure |
+| Full suite and CLI examples | 177 passed, 17 warnings, 6.27 s; CLI exit 0 | Original 126 regressions unchanged |
+| Reconfiguration/axis/table/scalar guards | 181 passed, 17 warnings, 6.38 s | Additional validation and physical zero-measure rejection |
+| Final per-material energy checks | 181 passed, 17 warnings, 6.17 s | Final numerical source/tests; zero skips/errors/failures |
+
+Times include imports/cache and are not a controlled performance comparison.
+All forms, solves and conductor maps are sparse. C matrices use one physical
+assembly followed by unit-voltage solves; no large-scale memory/conditioning
+or throughput benchmark was performed. Largest new reference grid has 6144
+triangles. No reusable mesh fixture or dependency source was saved.
+
+Current scope is the stationary real SPD dielectric milestone. Nonlinear/
+history/complex response, EQS conductivity/frequency/time, general open or
+periodic boundaries, electrostatic forces/torques and curved mesh geometry are
+not claimed validated. Existing physical formulations, MeshPolicy, mortar,
+TEAM36 data and its `2.48e7 J` reference remain unchanged. Remaining API and
+migration limits are in `wp4-electrostatics.md`. WP5 has not been started.

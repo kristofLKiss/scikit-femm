@@ -1,4 +1,4 @@
-# Source and repository audit through WP3 postprocessing
+# Source and repository audit through WP4 stationary electrostatics
 
 ## Scope, repository state and preserved source
 
@@ -323,3 +323,64 @@ TEAM36 inputs are unchanged. User-owned TEAM36 Markdown/figures remain
 untouched. Compatible Gmsh SDK 4.14.1 and meshio 5.3.5 were restored under
 target `.wp3tmp` solely for validation and are not committed. No reference or
 dependency source was copied; no saved mesh fixture was added.
+
+## WP4 stationary electrostatics: complete source/change ledger
+
+The owner authorized the electrostatic base problem, materials/models and
+postprocessor. This is the stationary WP4 milestone; frequency/time EQS is
+explicitly separate and WP5 is not started. Work is on `work/wp4-electrostatics`.
+Pre-change source is recoverable at `57eb0be`; design before implementation is
+`9c8429d`, source and tests `98a96c0`. All checkpoints are local; no push.
+
+The entire existing package/example/test import inventory was reviewed against
+the prior audit. The reusable scalar probe/metric methods in post.fields had
+magnetic-independent behavior and supported importers in integral/loss/stress
+modules. Extract them to post.scalar, retain their previous helper bindings
+and keep the magnetic curl implementation unchanged. The accepted 126-case
+suite passed before and after extraction. No prior constructor, tracked file,
+benchmark datum, physical formulation or supported functionality is removed.
+
+New stationary modules use the existing CAD/material-label/MeshPolicy facade,
+scikit-fem assembly and a generic sparse direct solve, with no physics-specific
+branch in the time/Picard Solver. ElectrostaticMaterial is a core.Material
+subclass; its optional mesh_policy belongs to the material. The real static
+permittivity contract intentionally rejects complex/nonlinear/history response
+until independently formulated. No frequency parameter is added to Poisson's
+equation. Equations, SI conventions, sources, API and limitations are in
+`wp4-electrostatics.md`.
+
+The final run passed **181 tests, 17 existing warnings in 6.17 s**, no errors,
+failures or skips. All 126 prior tests are unchanged, 55 electrostatic cases
+are new, and the planar/axisymmetric CLI example was also executed. Intermediate
+runs and measured errors are fully recorded in `baseline.md`. This ledger
+covers all 18 created/modified paths relative to `57eb0be`.
+
+| Path | Classification, exact modification and purpose | Consumers / executed validation | Remaining risks |
+|---|---|---|---|
+| `scikit_femm/physics/electrostatic/materials.py` | KEEP; new Material subclass with inherited MeshPolicy, model contract, relative-to-absolute SI permittivity, isotropic/rotated anisotropic/external-table models, real-SPD/range validation | Public physics API and assembler; plate/rotated/Poisson/interface/model/table/snapshot/invalid-value tests pass | Linear history-free dielectric laws only; caller defines table parameter units; no implicit extrapolation, complex or nonlinear response |
+| `scikit_femm/physics/electrostatic/boundaries.py` | KEEP; new core.BoundaryModel subclasses for fixed potential, outward dielectric normal D, Robin and floating total charge | Tagged Boundary workflow in assembly, Gmsh examples and analytical boundary/conductor/gauge tests | Exterior facets only; independent conductor traces cannot touch; no periodic/open-transform boundary law |
+| `scikit_femm/physics/electrostatic/forms.py` | KEEP; new real tensor Poisson, charge load and Robin bilinear forms with explicit metric | Assembler uses the same forms for planar depth and exact axisymmetric 2*pi*r; plates, source/aniso/Robin and work identities validated | No conduction/displacement time/frequency terms; constitutive coefficients are frozen per element |
+| `scikit_femm/physics/electrostatic/problem.py` | KEEP; new stationary geometry-compatible facade, complete material/boundary validation, frozen assembly data, conservative reaction charge, sparse equipotential conductor map, compatibility/gauge checks and explicit solve | All 55 new cases, including P1/P2/Q1/Q2, two-gap floating conductor, disconnected Neumann components and actual Gmsh physical groups; full suite passes | Broad legacy CAD superclass retained; no frequency/time driver, curved geometry validation or large-scale preconditioner; gauge constraints must be supplied explicitly |
+| `scikit_femm/physics/electrostatic/__init__.py` | KEEP; public problem/material/model/boundary/result exports | New tests/examples import through this module; all imports execute | No claim of the later EQS API |
+| `scikit_femm/solvers/linear.py` | KEEP; new generic sparse direct Dirichlet elimination, singular/finite-input and scaled free-residual checks with immutable vector result | Static facade plus direct real/complex/all-fixed/singular/input tests | No nonlinear/time orchestration or iterative preconditioner; forward-error/conditioning not inferred from small backward residual |
+| `scikit_femm/post/scalar.py` | KEEP; extracts scalar validation, point normalization, FE value/gradient maps and physical weights from post.fields; adds generic point result including selected cells | Used by magnetic subclass and static assembler/post; 126 accepted cases pass after extraction, new complex scalar point check passes | One-sided FE gradients, no smoothing or mesh transfer; rebuild after mesh/space mutation |
+| `scikit_femm/post/fields.py` | REDESIGN; MagneticFieldEvaluator inherits shared scalar implementation and re-exports old helper bindings; removes duplicated generic methods only | Existing point constructors, integral/loss/stress consumers and all 126 accepted regressions remain valid | Magnetic curl and its already documented axis conventions are unchanged |
+| `scikit_femm/post/electrostatic.py` | KEEP; new solved-snapshot V/E/D/density/energy/volume-charge/flux/reaction-charge postprocessor, two-terminal capacitance and Maxwell C matrix without problem mutation | Analytic energy/charge/interface tests, per-material selections, raw flux refinement, two-/three-terminal reciprocity/PSD/work tests and published FEMM reference pass | Reaction labels sharing corner DOFs are ambiguous; raw flux is approximate; capacitance needs charge-free linear dielectric and appropriate electrode/insulation data; no electrostatic force/torque |
+| `scikit_femm/post/__init__.py` | KEEP; adds electrostatic post/result/matrix exports and updates package description | Public post imports used by tests/example; full suite shows no import cycle | Existing magnetic facade exports remain broad |
+| `tests/test_electrostatic.py` | KEEP; new 55 parametrized analytical/reference/invalid-input cases and JUnit field/capacitance/conservation/refinement properties | Final 181-case full suite passes; 3 initial near-cancelled-D component-normalization failures corrected to vector-norm assessment with unchanged 1e-11 criterion | Small/reference meshes only; published FEMM comparison uses independent mesh and no FEMM binary; no EQS relaxation/RC validation yet |
+| `examples/electrostatic/capacitor.py` | KEEP; new executable SI planar/circular-plate construction and JSON reporting of C/W/Q/balance/residual | CLI executed for both geometries; two example import tests pass | Ideal plates with insulating side walls; not a fringing/open-boundary approximation |
+| `README.md` | KEEP; replaces outdated WP0.5-only status, documents static feature/import/solve workflow and executable example, links full assumptions | Example command executed; API imports exercised in tests | Requires existing compatible Gmsh/dependency setup due broad CAD facade imports |
+| `docs/refactor/wp4-electrostatics.md` | KEEP; new pre-code equations/assumptions/source links/architecture/acceptance plan, reconciled with implemented API, units, results and limits | Checked against actual forms, tests and read-only references | Later EQS/nonlinear/open/force formulations remain outside this milestone |
+| `docs/refactor/architecture.md` | REDESIGN; current static module/dependency/public API inventory, Material/MeshPolicy ownership, probe extraction and independent stationary solve path | Cross-checked with imports and all public consumers | No wholesale generic facade/solver rewrite; legacy import breadth remains |
+| `docs/refactor/roadmap.md` | KEEP; marks stationary milestone validated, retains separate later EQS steps and explicit WP5 gate | Matches owner instruction and measured acceptance coverage | Full WP4 EQS scope is not falsely marked complete |
+| `docs/refactor/baseline.md` | KEEP; preserves previous references, appends all WP4 runs/commands/versions, 181-case result, measured errors, refinement and reference/CLI output | Values transcribed from final JUnit properties and actual CLI output; original tests unchanged | Test wall time is not a speedup/memory benchmark; full TEAM36 and historical coverage gaps remain |
+| `docs/refactor/audit.md` | KEEP; this full 18-file classification/consumer/change/validation/risk ledger, with extraction and scope decisions | Cross-checked against `git diff --name-status 57eb0be` and local checkpoints | External consumers of incidental private internals are not newly promised; supported helper aliases remain available |
+
+No tracked file was deleted or renamed; generic methods moved inside the module
+architecture. Material laws/weak forms for magnetics and thermal physics, circuit
+equations, the time/Picard Solver, geometry/meshing, MeshPolicy and mortar files
+are unchanged. TEAM36 inputs, its 2.48e7 J reference and user-owned Markdown/
+figures are untouched. Compatible Gmsh SDK 4.14.1 and meshio 5.3.5 were restored
+temporarily under target `.wp4tmp`; no dependency/reference source is vendored.
+Reference FEMM/scikit-fem/Gmsh source was read only; consulted files/functions
+are identified in the design note. No saved mesh fixture or remote Git operation.
