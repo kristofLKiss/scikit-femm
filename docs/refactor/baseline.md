@@ -115,3 +115,44 @@ pass.
 No new physical formulation or numerical method was introduced. No mesh
 fixtures are saved; integration tests generate their small meshes in a
 temporary directory at test time.
+
+## WP1 geometry and mesh regressions
+
+The existing baseline remains the reference for production physics. WP1 added
+opt-in geometry/mesh tests without changing TEAM36 materials or any physical
+weak form. On Python 3.12.2, Gmsh API/native 4.14.1, meshio 5.3.5 and
+scikit-fem 11.0.0, the complete suite reports **14 passed, 17 warnings** in
+approximately 3 seconds. Warnings are the existing NumPy `numpy.matlib`
+pending deprecation and scikit-fem `.value` deprecation notices.
+
+Geometry/mesh-specific command:
+
+```powershell
+python -m pytest tests/test_geometry_mesh.py -q
+```
+
+Result: **8 passed, 1 warning** in approximately 1 second. Coverage includes:
+
+| Regression | Observed assertion |
+|---|---|
+| Geometry primitives and transforms | Rotation/mirror coordinates, stable IDs, line selection/distance, arc midpoint selection and node connectivity after rotation |
+| Material labels and physical tags | Gmsh material group dimension/name, named boundary group, assigned block face, nonempty MeshTri and valid triangular Basis |
+| Arc/Gmsh mapping | OCC arc entity remains a circle and appears in the named physical boundary group |
+| Four adjacent material policies | Four physical materials survive in a pure MeshQuad mesh; quadrilateral Basis assembles; shared vertical interfaces resolve to 4 and 5 distinct nodes, the maximum respective adjacent request |
+| Local skin refinement | Median generated edge length in the local skin box is less than in the far region |
+| Transfinite progression | Nine nodes on the skin-normal curve; positive spacing varies by more than 1.2:1 |
+| Legacy default policy | A material without an explicit policy resolves to its prior `mesh_size` |
+
+OCC fragmentation perturbed some nominal shared corner coordinates by about
+`5e-8`; the rectangle-recognition relative tolerance is `1e-6`. It is only
+used to classify right angles and equal opposite lengths. The unstructured
+size transition retains the existing linear distance ramp and Gmsh Min field;
+this controls the target-size field, not a strict element-by-element growth
+ratio. Transfinite curves override background size fields along the curves.
+Mixed triangle/quad output fails explicitly because the current scikit-fem
+facade imports one element family at a time.
+
+No performance benchmark was added; the recorded ~3 s is pytest wall time for
+the whole suite and must not be interpreted as solver or meshing throughput.
+No production equations, constitutive values, material tables, or TEAM36
+reference values were changed in WP1.

@@ -4,8 +4,9 @@
 
 The full original working tree, including all `src/` modules, examples,
 TEAM36.pdf, and initial WP0 records, was captured before migration in local
-commit `fd54099` (`Preserve legacy implementation and WP0 audit`). Migration is
-on `work/wp0.5-package`; no commit has been pushed. The preservation commit is
+commit `fd54099` (`Preserve legacy implementation and WP0 audit`). The WP0.5
+migration was checkpointed before the current `work/wp1-geometry` branch; WP1
+checkpoints are local and none have been pushed. The preservation commit is
 the point of recovery for the complete unmodified original implementation.
 
 This audit accounts for every Python source file in the migrated package,
@@ -143,3 +144,39 @@ their full tree is present at `fd54099`. Old `Project.*` import aliases were
 not kept because the owner explicitly authorized consumer migration. The two
 unimported alternative modules remain under `legacy/` because the local audit
 cannot establish that external users do not rely on them.
+
+## WP1 implementation audit and file change record
+
+WP1 moved geometry and Gmsh responsibilities into explicit modules, then added
+opt-in material-owned mesh policies after the characterization suite passed.
+No file was deleted and no production physical formulation or benchmark input
+was changed. `Geometry` was moved from `geometry/primitives.py` to
+`geometry/model.py`; `primitives.py` re-exports it. The old
+`skFemProblem` facade remains as a compatibility composition of the separated
+mesh mixins.
+
+| Path | Classification and exact change | Motivation / evidence | Tests and remaining risk |
+|---|---|---|---|
+| `scikit_femm/geometry/model.py` | New; canonical `Geometry` container, editing, transforms and topology methods extracted from primitives | Keep model operations separate from point/curve definitions | Transform/arc connectivity tests pass; broader topology cases remain untested |
+| `scikit_femm/geometry/primitives.py` | Modified; retains Node/Line/Arc/Sector/Bezier and re-exports `Geometry` | Preserve package consumers while separating responsibilities | Primitive and arc regressions pass |
+| `scikit_femm/geometry/entities.py` | New; FEMM node, block-label, segment and arc metadata adapters moved from mesh facade | Separate editable geometry metadata from Gmsh and problem state | Material label and physical-tag integration tests pass; stable IDs following arbitrary OCC fragmentation remain a risk |
+| `scikit_femm/geometry/__init__.py` | Modified; exports canonical geometry model, primitives and entity adapters | Define geometry namespace API | Imports used by tests and examples; full third-party consumer inventory is unavailable |
+| `scikit_femm/mesh/gmsh_geometry.py` | New; OCC point/curve creation and fragmentation methods extracted from `skFemProblem` | Isolate CAD conversion from problem orchestration | Square, grid and arc CAD integration tests pass; broad fragmented CAD cases remain open |
+| `scikit_femm/mesh/tags.py` | New; named physical group and tag mapping extracted from `skFemProblem` | Keep Gmsh physical metadata independent of CAD construction | Material and named arc-boundary tags verified |
+| `scikit_femm/mesh/unstructured.py` | New; existing material size fields, mesh generation and scikit-fem import; explicitly handles homogeneous triangles or quads and local Box fields | Separate meshing from geometry and tags; safely consume recombined quad output | Default triangle, quad Basis and skin-region sizing tests pass; mixed element families intentionally error |
+| `scikit_femm/mesh/transfinite.py` | New; detects rectangular OCC surfaces, resolves edge count constraints, applies transfinite curves/surfaces and explicit recombination | Implement material-owned structured mesh policies without changing the default route | Four adjacent cells, shared counts and progression grading pass; recognizer is limited to four straight-sided rectangles |
+| `scikit_femm/mesh/problem.py` | Modified; now composes CAD, tag, unstructured and transfinite mixins instead of containing these implementations | Reduce geometry/meshing responsibilities in the legacy facade | Existing full suite passes; facade still has unrelated broad solver/problem responsibilities |
+| `scikit_femm/materials/mesh_policy.py` | New; MeshPolicy protocol, default constant policy, Box refinement, structured policy, resolution and validation | Put mesh preferences on material as required by WP1 | Legacy default and explicit mesh-policy integration pass; protocol extension compatibility is untested |
+| `scikit_femm/materials/__init__.py` | New; public exports for policy API | Stable package import surface | Import and integration suite pass |
+| `scikit_femm/core/general.py` | Modified; optional `Material.mesh_policy` annotation/default added | Attach policy while leaving current mesh-size constructor semantics intact | Full suite passes; callers relying on strict dataclass field lists may observe the new optional field |
+| `scikit_femm/physics/magnetic/problem.py` | Modified; retains requested `polyord` for matching quadrilateral element selection | Make the requested order available to the mesh importer | Linear quad Basis tested; higher-order Gmsh imports not separately exercised |
+| `tests/test_geometry_mesh.py` | New; 8 tests for geometry, arcs, transforms, labels/tags, triangle/quad import and policies | Establish regression evidence before and after the refactor | 8 passed; Gmsh 4.14.1 Windows SDK required for integration tests |
+| `docs/refactor/architecture.md` | Modified; records actual WP1 module split, MeshPolicy API, conformity rules, transition-size rationale, APIs, equations and limits | Keep the design aligned with implementation; cites Gmsh and scikit-fem docs | Documentation review plus the tests listed in `baseline.md`; no independent docs linter |
+| `docs/refactor/roadmap.md` | Modified; marks WP1 complete, preserves ordered next gates and explicitly states WP2 is not started | Keep package status and acceptance table current | Reviewed against local commits and test outcomes |
+| `docs/refactor/baseline.md` | Modified; adds measured WP1 geometry/mesh test outcomes, tolerances, warnings and performance limitation | Preserve WP0 numerical results and append structural coverage | Values correspond to the recorded test run; full numerical baseline gaps remain |
+| `docs/refactor/audit.md` | Modified; adds per-file WP1 classification, motivation, evidence and risk ledger | Preserve traceability after geometry/mesh extraction | Cross-checked against `git diff --name-status`; no tracked deletion |
+
+No tracked source files were deleted. No external repository was modified.
+The tests check the default material path and representative opt-in paths, not
+all legacy geometry combinations. The complete current test results and mesh
+tolerance assumptions are recorded in `baseline.md`.

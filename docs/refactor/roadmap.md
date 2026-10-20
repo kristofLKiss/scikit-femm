@@ -1,15 +1,15 @@
 # Refactor roadmap
 
-WP0.5 (structural migration and executable package) is complete on this
-branch. The full pre-migration tree is recoverable from the local Git commit
-`fd54099` (`Preserve legacy implementation and WP0 audit`); it has not been
-pushed. No WP1 work is included here.
+WP0.5 and WP1 are complete on local branch `work/wp1-geometry`. The full
+pre-migration tree is recoverable from the local Git commit `fd54099`
+(`Preserve legacy implementation and WP0 audit`); it has not been pushed.
+WP2 has not been started.
 
 | WP | Scope | Acceptance criteria / evidence |
 |---|---|---|
 | 0 | Inventory, reproducibility, baseline | Completed audit, initial architecture and TEAM36 review; original state preserved in Git. |
 | 0.5 | Structural migration and executable package | Completed module migration to `scikit_femm`, Gmsh 4.14.1 SDK setup, migrated examples, package metadata, and six passing tests; see `baseline.md`. The unavailable full-resolution numerical cases remain explicitly deferred rather than claimed as validated. |
-| 1 | Geometry and material-owned mesh policies | Canonical topology and IDs; transformations/arcs; compatible shared-edge policy resolution; Gmsh transfinite/fallback diagnostics; triangles and quads only with appropriate scikit-fem elements; smooth size transition comparison documented. |
+| 1 | Geometry and material-owned mesh policies | Completed; canonical geometry container and metadata adapters separated; Gmsh geometry, tags, unstructured mesh and transfinite responsibilities separated; characterization/regression tests pass for primitives, arcs, transforms, material labels/tags, triangles/quads, four adjacent policy regions, shared edges, local refinement and progression grading. Default meshing path and physics unchanged; see WP1 sections in `architecture.md`, `audit.md` and `baseline.md`. |
 | 2 | Structured/unstructured interface | Generic oriented `MeshInterface`; conforming trace first; then choose mortar/Nitsche/conservative projection from conditioning and conservation evidence; continuity, flux, patch and refinement tests. |
 | 3 | Postprocessing | Consolidated evaluator/integrals; force/torque restrictions explicit; Joule loss from modeled electric field; analytic, energy/power and contour sensitivity validation. |
 | 4 | Electrostatics/EQS | Stationary electrostatics first; frequency and transient conduction/displacement models under one convention; planar/axisymmetric analytic RC/capacitance/interface tests. |
@@ -17,7 +17,7 @@ pushed. No WP1 work is included here.
 | 6 | Legacy removal and packaging | Remove only after migration tests and external-consumer assessment; validated replacements and per-file migration record. |
 | 7 | TEAM36 v3.3 | Retain useful model, use structured refined Curie-point domain, reconcile local TEAM36 specification and compare a coupled transient against documented benchmark metrics. |
 
-## Next acceptance work (not started)
+## Later acceptance work (not started)
 
 | Case | Baseline observable | Required check |
 |---|---|---|

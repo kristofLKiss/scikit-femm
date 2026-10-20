@@ -1,11 +1,12 @@
-# Migrated package architecture (WP0.5)
+# Package architecture and WP1 geometry/mesh design
 
-## Current package layout
+## WP0.5 initial package layout (superseded in WP1)
 
 The former `src/` modules now live inside the installable `scikit_femm` package.
-WP0.5 moved modules and imports only: equations, constitutive laws, mesh
-generation choices, solver iteration methods, TEAM36 inputs, and numerical
-parameters were preserved.
+WP0.5 moved modules and imports. WP1 retains the legacy numerical methods and
+separates geometry metadata and Gmsh mesh generation responsibilities; it adds
+optional material-owned mesh policy controls. Existing materials without a
+policy keep their prior unstructured material-size field behavior.
 
 ```text
 scikit_femm/
@@ -27,13 +28,68 @@ examples were migrated to the main package modules. This is not an endorsement
 of their public API and they are not included by package star exports. No
 production formulation was removed.
 
+## WP1 actual geometry and mesh responsibilities
+
+```text
+geometry/primitives.py       Node, Line, CircleArc, Sector and Bezier
+geometry/model.py            canonical Geometry container and editing operations
+geometry/entities.py          FEMM metadata adapters for CAD selection and tags
+materials/mesh_policy.py     MeshPolicy protocol, constant and structured policies
+mesh/gmsh_geometry.py        OCC entities and fragmentation
+mesh/tags.py                 Gmsh physical group construction and tag lookup
+mesh/unstructured.py         legacy size fields, Gmsh generation, MeshTri/MeshQuad import
+mesh/transfinite.py          rectangular face detection and shared edge constraints
+mesh/problem.py              compatibility facade composed from these mixins
+```
+
+`Geometry` is exported from `scikit_femm.geometry`; `geometry.primitives`
+re-exports it for existing package consumers. Material mesh policies are
+optional. Without one, material mesh sizes and the existing distance/MathEval
+background fields retain their previous behavior. `ConstantMeshPolicy` can
+override size and halo and define local `BoxRefinement` regions. An opt-in
+`StructuredMeshPolicy` requests transfinite rectangular surfaces, node counts,
+Progression or Bump grading, and explicit recombination. It can use
+`nonrectangular="unstructured"` for the documented fallback or
+`nonrectangular="error"` for an actionable failure.
+
+For four-line rectangular OCC faces, opposite sides share transfinite counts.
+Across adjacent eligible faces the backend reconciles a shared edge to the
+largest requested count; incompatible distribution laws fail explicitly.
+Faces that are not four-line rectangles are skipped or rejected as configured.
+Mixed triangle/quad output is rejected before scikit-fem import. Triangles use
+`MeshTri`; quadrilaterals use `MeshQuad` and a matching `ElementQuad`.
+
+For smooth size transitions around local refinements and material boundaries,
+the Gmsh background target size is ramped with distance:
+`h(d) = h_min + (h_max - h_min) min(1, max(0, d/L))`; multiple influences are
+combined with Gmsh's Min field. This controls requested sizes for unstructured
+meshing but does not guarantee a strict element size ratio. Transfinite curves
+override background sizing along those curves. Official Gmsh documentation
+confirms that a `Box` field with positive `Thickness` interpolates `VIn` and
+`VOut` through a transition layer, and that `Distance`, `MathEval` and `Min`
+fields can express and combine target-size profiles. This is the WP1 approach
+for smooth target element-size transitions where structured curves do not
+override it; it does not create a nonmatching finite-element interface, which
+is WP2 scope. These APIs are documented in the [Gmsh reference
+manual](https://gmsh.info/doc/texinfo/gmsh.html).
+The element APIs were also checked against scikit-fem's
+[MeshQuad/ElementQuad documentation](https://scikit-fem.readthedocs.io/en/stable/api.html);
+the project uses Gmsh 4.14.1 and scikit-fem 11.0.0.
+
 ## Actual dependency graph
 
 ```mermaid
 graph TD
-  core[core.general] --> geom[geometry.primitives]
-  core --> mesh[mesh.problem]
-  geom --> mesh
+  primitives[geometry.primitives] --> model[geometry.model]
+  model --> cad[mesh.gmsh_geometry]
+  entities[geometry.entities] --> tags[mesh.tags]
+  material[materials.mesh_policy] --> unstructured[mesh.unstructured]
+  material --> transfinite[mesh.transfinite]
+  cad --> mesh[mesh.problem facade]
+  tags --> mesh
+  unstructured --> mesh
+  transfinite --> mesh
+  core[core.general] --> mesh
   circuits[coupling.circuits] --> mesh
   core --> magnetic[physics.magnetic.problem]
   circuits --> magnetic
@@ -52,14 +108,17 @@ graph TD
   post --> examples
 ```
 
-`mesh.problem` remains a broad legacy facade and imports Gmsh, meshio,
-scikit-fem, SciPy and Matplotlib. The current solver imports the shared domain
+`mesh.problem` remains a broad compatibility facade. CAD construction, physical
+tagging, unstructured generation/import and transfinite constraints are now
+separate mixins in `mesh/gmsh_geometry.py`, `mesh/tags.py`,
+`mesh/unstructured.py` and `mesh/transfinite.py`. The facade still imports
+Gmsh, meshio, scikit-fem, SciPy and Matplotlib. The current solver imports the shared domain
 enum, not physics modules. Magnetic problem imports mesh and circuit modules;
 the mesh module imports circuit definitions, so this dependency is directional
 and importable, but still represents coupling knowledge that later work may
 separate. Gmsh remains process-global; its current lifecycle finalizes a
 previous session before creating new geometry and finalizes after mesh export.
-Exception-safe lifecycle ownership is not addressed in WP0.5.
+Exception-safe lifecycle ownership remains unaddressed in WP1.
 
 ## Installable public API inventory
 
@@ -67,7 +126,8 @@ Exception-safe lifecycle ownership is not addressed in WP0.5.
 |---|---|
 | `scikit_femm.geometry` | `Geometry`, `Node`, `Line`, `CircleArc`, `Sector` and existing geometry helpers |
 | `scikit_femm.core` | `Material`, `Boundary`, `BoundaryModel`, `AnalysisDomain`, `LengthUnit`, `AutoMeshOption`, `FemmFields` |
-| `scikit_femm.mesh` | `skFemProblem`, mesh-related FEMM node/label classes, `get_si`, `apply_material_mesh_fields` |
+| `scikit_femm.materials` | `MeshPolicy`, `ConstantMeshPolicy`, `StructuredMeshPolicy`, `BoxRefinement`, `ResolvedMeshPolicy`, `resolve_mesh_policy` |
+| `scikit_femm.mesh` | `skFemProblem`, mesh-related FEMM node/label classes, `get_si`, `apply_material_mesh_fields`, triangle/quad import |
 | `scikit_femm.physics.magnetic` | magnetic materials/constitutive models, boundary models, `MagneticProblem` and existing formulation helpers |
 | `scikit_femm.physics.thermal` | thermal materials/models, `HeatProblem`, thermal weak-form helpers |
 | `scikit_femm.coupling` | `CurrentSource`, `VoltageSource`, `FieldCircuit`, `CircuitNetwork` |
@@ -93,14 +153,31 @@ the matching native DLL, so `scripts/setup-gmsh.ps1` installs the official
 `PYTHONPATH` in the invoking PowerShell session. Do not load `D:\Code\gmsh`'s
 5.0.0 API against that 4.14.1 native DLL.
 
+## WP1 regression acceptance and limitations
+
+`tests/test_geometry_mesh.py` covers primitive transforms, arc selection and
+connectivity, material-label/physical-tag mapping, named arc boundaries,
+unstructured triangle generation, four adjacent material-owned policies,
+conforming shared-edge counts, quadrilateral generation/import/Basis creation,
+local skin-region refinement, and progression grading along a skin-normal edge.
+The default material policy resolves the existing `mesh_size` unchanged.
+No new mesh fixture files are stored.
+
+The rectangle recognizer uses a relative geometric tolerance of `1e-6` to
+account for approximately `5e-8` coordinate perturbations seen after OCC
+fragmentation. This tolerance is applied to orthogonality and opposite-edge
+length comparisons. It does not classify curved, nonrectangular, or fragmented
+multi-loop surfaces as structured. Policy incompatibility and mixed-cell
+outputs produce errors instead of silently changing element families.
+
 ## Invariants and acceptance criteria
 
 * Preserve the existing planar and axisymmetric weak forms, metric factors,
   DC/frequency/time domains, backward Euler, Picard method and circuit blocks.
 * Preserve all TEAM36 benchmark arrays, including the source's 700 °C
   resistivity value `9.50e-6 Ω·m`; do not infer a corrected value from the plot.
-* No new meshing algorithm, solver method, physical convention, or TEAM36
-  benchmark claim is introduced in WP0.5.
+* WP1 adds opt-in transfinite meshing and local Gmsh size controls; the existing
+  physical formulations and the default unstructured route are retained.
 * The package imports from a normal installed distribution; the Gmsh API/DLL
   pair initializes and finalizes; examples and tests import package modules.
 * The analytical starter checks and all executable Gmsh-backed integration
@@ -109,4 +186,4 @@ the matching native DLL, so `scripts/setup-gmsh.ps1` installs the official
   exception-safe Gmsh lifecycle, and eight-case matrix remain open where not
   explicitly captured in `baseline.md`.
 
-WP1 and later physical/architectural decisions require separate authorization.
+WP2 and later physical/architectural decisions require separate authorization.
