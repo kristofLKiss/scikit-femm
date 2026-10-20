@@ -384,3 +384,17 @@ figures are untouched. Compatible Gmsh SDK 4.14.1 and meshio 5.3.5 were restored
 temporarily under target `.wp4tmp`; no dependency/reference source is vendored.
 Reference FEMM/scikit-fem/Gmsh source was read only; consulted files/functions
 are identified in the design note. No saved mesh fixture or remote Git operation.
+# WP5 audit supplement — 2026-10-20
+
+`solvers/solver.py`: REDESIGN completed for residual convergence, transactional
+history, full circuit unknowns and optional Newton/hybrid; all Solver consumers
+retain their constructor. Failure continuation is deliberately removed because
+it violated accepted-state invariants. `solvers/linear.py`: KEEP with iterative
+methods and matrix restrictions. `solvers/nonlinear.py`: new KEEP internal
+numerical kernels, imported by Solver and regression tests. Magnetic problem's
+new runtime hook prevents complex mass being cast to real after a DC setup.
+`tests/test_solvers.py`: KEEP (39 new analytical/physical/control cases).
+TEAM36 baseline now tests nonlinear tolerance convergence; its original
+observations remain documented. Full evidence and per-file risks are in
+`wp5-solvers.md`; 220 tests passed. No legacy source was deleted in WP5.
+

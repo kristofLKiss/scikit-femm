@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 from typing import Callable, Optional
+from copy import deepcopy
+from time import perf_counter
 import numpy as np
 
 from skfem import Basis, condense, solve
 
 from ..core.general import AnalysisDomain
+from .linear import solve_linear_system
+from .nonlinear import scaled_residual, real_blocks, from_real_blocks, numerical_tangent
 
 
 class Solver:
@@ -50,7 +54,12 @@ class Solver:
         relaxation_growth: float = 1.15,
         relaxation_shrink: float = 0.5,
         reject_worse_steps: bool = True,
-        i_am_impatient: boold = True,
+        i_am_impatient: bool = True,
+        nonlinear_method: str = 'picard',
+        hybrid_picard_steps: int = 3,
+        newton_fallback: bool = True,
+        armijo: float = 1e-4,
+        max_backtracks: int = 20,
     ):
         self.problem = problem
         self.domain = AnalysisDomain(problem.domain)
@@ -66,13 +75,26 @@ class Solver:
         self.relaxation_shrink = float(relaxation_shrink)
         self.reject_worse_steps = bool(reject_worse_steps)
         self.impatientsolver = bool(i_am_impatient)
+        self.nonlinear_method = nonlinear_method
+        self.hybrid_picard_steps = int(hybrid_picard_steps)
+        self.newton_fallback = bool(newton_fallback)
+        self.armijo, self.max_backtracks = float(armijo), int(max_backtracks)
+        if nonlinear_method not in ('picard', 'newton', 'hybrid'):
+            raise ValueError('nonlinear_method must be picard, newton or hybrid.')
+        if self.max_iter < 1 or not np.isfinite(self.tol) or self.tol <= 0:
+            raise ValueError('max_iter and problem.precision must be positive.')
+        if (not 0 < self.relaxation_min <= self.relaxation_max <= 1
+                or not 0 < self.relaxation_shrink < 1 or self.relaxation_growth < 1
+                or not 0 < self.armijo < 1 or self.max_backtracks < 1
+                or self.hybrid_picard_steps < 0):
+            raise ValueError('Invalid relaxation or line-search controls.')
 
         if not (0.0 < self.relaxation <= 1.0):
             raise ValueError("relaxation must satisfy 0 < relaxation <= 1.")
-        if not (self.relaxation_min <= self.relaxation <= self.relaxation_max):
+        if self.adaptive_relaxation and not (self.relaxation_min <= self.relaxation <= self.relaxation_max):
             self.relaxation = min(max(self.relaxation, self.relaxation_min), self.relaxation_max)
         self.relaxation_history = []
-        self.linear_solver = linear_solver or solve
+        self.linear_solver = linear_solver
         self.initial_solution = initial_solution
 
         self.steps = self.setup_steps(
@@ -99,6 +121,8 @@ class Solver:
         self.converged = False
         self.n_iter = 0
         self.residual_history = []
+
+        self.step_reports = []
 
         self._snapshot_runtime_inputs()
         self._validate_runtime_inputs()
@@ -134,6 +158,9 @@ class Solver:
 
         if len(step_array) == 0:
             raise ValueError("Step sequence is empty.")
+
+        if not np.all(np.isfinite(step_array)):
+            raise ValueError('Step values must be finite.')
 
         if self.domain == AnalysisDomain.TIME:
             if len(step_array) > 1 and np.any(np.diff(step_array) <= 0.0):
@@ -453,6 +480,8 @@ class Solver:
                 omega = self._eval_runtime_value(self.omega, k, default=0.0)
 
             p.fields["omega"] = float(omega)
+            if not np.isfinite(p.fields['omega']):
+                raise ValueError('Angular frequency must be finite.')
 
         else:
             raise ValueError(
@@ -513,6 +542,8 @@ class Solver:
         p = self.problem
         self.update_fields_for_step(k)
         self.update_runtime_inputs_for_step(k)
+        if hasattr(p, 'prepare_runtime_assembly'):
+            p.prepare_runtime_assembly()
         p.assemble_stiffness_linear()
         p.assemble_mass_linear()
         p.assemble_source_rhs()
@@ -644,19 +675,19 @@ class Solver:
         return K, rhs, self.D, self.x
 
     def solve_algebraic_system(self, K, rhs, D=None, x=None):
+        self.linear_solve_count += 1
+        if self.linear_solver is None:
+            prescribed = {} if D is None else {int(i): x[i] if x is not None else 0 for i in D}
+            return solve_linear_system(K, rhs, prescribed=prescribed).solution.copy()
         if D is None:
-            return self.linear_solver(K, rhs)
-
-        if self.linear_solver is solve:
-            return solve(*condense(K, rhs, D=D, x=x))
-
-        Kc, rhsc, xc, I = condense(K, rhs, D=D, x=x)
-        uc = self.linear_solver(Kc, rhsc)
-
-        u = xc.copy()
-        u[I] = uc
-
-        return u
+            result = self.linear_solver(K, rhs)
+        else:
+            Kc, rhsc, xc, I = condense(K, rhs, D=D, x=x)
+            result = xc.copy()
+            result[I] = self.linear_solver(Kc, rhsc)
+        if not np.all(np.isfinite(result)):
+            raise RuntimeError('Custom linear solver returned nonfinite values.')
+        return result
 
     def unpack_field_solution(self, u):
         if hasattr(self.problem, "split_solution"):
@@ -665,7 +696,11 @@ class Solver:
 
     def initial_vector(self):
         if self.initial_solution is not None:
-            return np.asarray(self.initial_solution).copy()
+            vector = np.asarray(self.initial_solution)
+            size = Basis(self.problem.skmesh, self.problem.elemtype).N
+            if vector.shape != (size,) or not np.all(np.isfinite(vector)):
+                raise ValueError('initial_solution must be a finite vector matching the FE basis.')
+            return vector.copy()
 
         basis = Basis(self.problem.skmesh, self.problem.elemtype)
 
@@ -679,124 +714,161 @@ class Solver:
             self.update_material_states()
 
     def solve_step(self, k: int, *, u_prev=None, transient=False):
+        """Transactional external step; failure never commits history."""
+        saved = {name: deepcopy(getattr(self.problem, name)) for name in
+                 ('fields', 'material_runtime', 'boundary_runtime', 'circuit_solution', 'circuit_gradV')
+                 if hasattr(self.problem, name)}
+        states = {name: deepcopy(mat.state) for name, mat in self.problem.materials.items()
+                  if hasattr(mat, 'state')}
+        previous_solution = self.solution
+        self.assembly_count = self.linear_solve_count = 0
+        self.residual_history, self.update_history, self.relaxation_history = [], [], []
+        self.converged = False
+        self.n_iter = 0
+        started = perf_counter()
+        try:
+            result = self._solve_step(k, u_prev=u_prev, transient=transient)
+            self._finish_step()
+            return result
+        except Exception:
+            self.failed_solution = None if self.solution is None else self.solution.copy()
+            self.solution = previous_solution
+            self.converged = False
+            for name, value in saved.items():
+                setattr(self.problem, name, value)
+            for name, value in states.items():
+                self.problem.materials[name].state = value
+            raise
+        finally:
+            self.step_reports.append(dict(step=k, converged=self.converged, iterations=self.n_iter,
+                residual=self.residual_history[-1] if self.residual_history else None,
+                assemblies=self.assembly_count, linear_solves=self.linear_solve_count,
+                seconds=perf_counter()-started, method=self.nonlinear_method))
+
+    def _solve_step(self, k, *, u_prev=None, transient=False):
         self.current_step = int(k)
         self.prepare_step(k)
+        nfield = Basis(self.problem.skmesh, self.problem.elemtype).N
+        history = any(getattr(m, 'is_history_dependent', False) for m in self.problem.materials.values())
+        if history and self.nonlinear_method != 'picard':
+            raise ValueError('Newton requires a memoryless law or a validated trial/commit tangent contract.')
 
-        if self.problem.linearproblem and not self._has_nonlinear_boundaries():
-            K, rhs, D, x = self.assemble_system(
-                u_prev=u_prev,
-                transient=transient,
-            )
+        def assemble(z):
+            self.update_iteration_fields(z[:nfield])
+            self.assembly_count += 1
+            snapshots = {}
+            for name, mat in self.problem.materials.items():
+                if getattr(mat, 'is_history_dependent', False):
+                    if getattr(mat, 'state', None) is None and hasattr(mat, 'initialize_state'):
+                        cells = self.problem.skmesh.subdomains[name]
+                        mat.initialize_state(n_elements=len(cells), **self.problem._gather_fields(mat, cells))
+                    snapshots[name] = deepcopy(mat.state)
+            try:
+                return self.assemble_system(u_prev=u_prev, transient=transient, u_iter=z[:nfield])
+            finally:
+                for name, state in snapshots.items():
+                    self.problem.materials[name].state = state
 
-            u = self.solve_algebraic_system(K, rhs, D=D, x=x)
-            u = self.unpack_field_solution(u)
-            self.solution = u
-            self.converged = True
-            self.n_iter = 1
-            self.residual_history = []
-            self._finish_step()
-            return u
+        seed = self.initial_vector() if u_prev is None else np.asarray(u_prev).copy()
+        K, rhs, D, x = assemble(seed)
+        z = np.zeros(len(rhs), dtype=np.result_type(K.dtype, rhs.dtype, seed.dtype))
+        z[:nfield] = seed
+        D = np.array([], dtype=int) if D is None else np.asarray(D, dtype=int)
+        if len(D):
+            z[D] = 0 if x is None else x[D]
+        free = np.setdiff1d(np.arange(len(z)), D)
+        is_linear = self.problem.linearproblem and not self._has_nonlinear_boundaries()
 
-        if u_prev is None:
-            u_old = self.initial_vector()
-        else:
-            u_old = np.asarray(u_prev).copy()
+        def accept(value, iteration, error):
+            self.update_iteration_fields(value[:nfield])
+            self.solution = self.unpack_field_solution(value).copy()
+            self.converged, self.n_iter = True, iteration
+            self.residual_history.append(error)
+            return self.solution
 
-        self.update_iteration_fields(u_old)
+        if is_linear:
+            z = self.solve_algebraic_system(K, rhs, D=D, x=x)
+            error = scaled_residual(K, z, rhs, D)
+            if error > max(self.tol, 128*np.finfo(float).eps):
+                raise RuntimeError(f'Linear residual {error:g} exceeds tolerance.')
+            return accept(z, 1, error)
 
-        self.residual_history = []
-        self.converged = False
-
-        for it in range(1, self.max_iter + 1):
-            K, rhs, D, x = self.assemble_system(
-                u_prev=u_prev,
-                transient=transient,
-                u_iter=u_old,
-            )
-
-            u_new = self.solve_algebraic_system(K, rhs, D=D, x=x)
-            u_new = self.unpack_field_solution(u_new)
-            u_picard = u_new
-
+        for it in range(1, self.max_iter+1):
+            K, rhs, current_D, x = assemble(z)
+            normalized_D = np.array([], dtype=int) if current_D is None else np.asarray(current_D, dtype=int)
+            if not np.array_equal(normalized_D, D):
+                raise ValueError('Iteration-dependent Dirichlet topology is unsupported.')
+            old_error = scaled_residual(K, z, rhs, D)
+            if old_error <= self.tol:
+                return accept(z, it-1, old_error)
+            use_newton = self.nonlinear_method == 'newton' or (
+                self.nonlinear_method == 'hybrid' and it > self.hybrid_picard_steps)
             alpha = self.relaxation
 
-            u_trial = alpha * u_picard + (1.0 - alpha) * u_old
+            def picard_direction():
+                return self.solve_algebraic_system(K, rhs, D=D, x=x)-z
 
-            if D is not None:
-                u_trial[D] = x[D]
+            if use_newton:
+                complex_field = np.iscomplexobj(z)
+                def residual_real(y):
+                    trial = z.copy()
+                    trial[free] = from_real_blocks(y, complex_field)
+                    A, b, _, _ = assemble(trial)
+                    return real_blocks((A @ trial-b)[free])
+                y = real_blocks(z[free])
+                provider = getattr(self.problem, 'residual_jacobian', None)
+                J = provider(z, free=free, residual=residual_real) if provider else numerical_tangent(residual_real, y)
+                try:
+                    delta = solve_linear_system(J, -residual_real(y)).solution
+                    self.linear_solve_count += 1
+                    direction = np.zeros_like(z)
+                    direction[free] = from_real_blocks(delta, complex_field)
+                    alpha = 1.0
+                except ValueError:
+                    if not self.newton_fallback:
+                        raise
+                    direction = picard_direction()
+                    alpha = self.relaxation
+            else:
+                direction = picard_direction()
 
-            err = np.linalg.norm(u_trial - u_old) / max(np.linalg.norm(u_trial), 1.0)
-
-            if self.adaptive_relaxation and self.residual_history:
-                prev_err = self.residual_history[-1]
-                if err > prev_err and self.reject_worse_steps:
-                    accepted = False
-
-                    while alpha > self.relaxation_min: # decrease alpha until relaxation reaches its minimum or error gets smaller than the previous error.
-                        alpha = max(self.relaxation_min, alpha * self.relaxation_shrink)
-                        u_trial = alpha * u_picard + (1.0 - alpha) * u_old
-                        if D is not None:
-                            u_trial[D] = x[D]
-                        err = np.linalg.norm(u_trial - u_old) / max(np.linalg.norm(u_trial), 1.0)
-                        if err <= prev_err:
-                            accepted = True
-                            break
-                    self.relaxation = alpha
-
-                else:
-                    # increase relaxation if error decreases well.
-                    if err < 0.7 * prev_err:
-                        self.relaxation = min(
-                            self.relaxation_max,
-                            alpha * self.relaxation_growth,
-                        )
-                    # decrease relaxation if error increases
-                    elif err > 0.95 * prev_err:
-                        self.relaxation = max(
-                            self.relaxation_min,
-                            alpha * self.relaxation_shrink,
-                        )
-                    # keep relaxation otherwise
-                    else:
-                        self.relaxation = alpha
-
-            u_new = u_trial
-
-            if hasattr(self.problem, "update_circuit_solution_from_field"):
-                self.problem.update_circuit_solution_from_field(
-                    u_new,
-                    u_prev=u_prev,
-                    dt=self.step_dt(self.current_step) if transient else None,
-                    transient=transient,
-                )
-
+            # A fixed residual scale avoids accepting steps merely by inflating A(z).
+            scales = np.asarray(abs(K) @ abs(z)) + abs(rhs)
+            scales = np.maximum(scales, np.finfo(float).eps*max(float(np.max(scales)), np.finfo(float).tiny))
+            old_merit = np.linalg.norm((K @ z-rhs)[free]/scales[free])
+            accepted = False
+            for attempt in range(2 if use_newton and self.newton_fallback else 1):
+                if attempt:
+                    direction, alpha = picard_direction(), self.relaxation
+                for backtrack in range(self.max_backtracks+1):
+                    trial = z+alpha*direction
+                    if len(D):
+                        trial[D] = 0 if x is None else x[D]
+                    A, b, _, _ = assemble(trial)
+                    error = scaled_residual(A, trial, b, D)
+                    merit = np.linalg.norm((A @ trial-b)[free]/scales[free])
+                    needs_search = use_newton or (self.adaptive_relaxation and self.reject_worse_steps)
+                    if error <= self.tol or not needs_search or merit <= (1-self.armijo*alpha)*old_merit:
+                        accepted = True
+                        break
+                    alpha *= self.relaxation_shrink
+                if accepted:
+                    break
+            if not accepted:
+                self.solution, self.n_iter = trial[:nfield].copy(), it
+                self.residual_history.append(error)
+                raise RuntimeError(f'Nonlinear line search failed; residual={error:.3e}.')
+            self.update_history.append(float(np.linalg.norm(trial-z)/max(np.linalg.norm(trial), 1)))
             self.relaxation_history.append(alpha)
-            self.residual_history.append(err)
-
-            self.update_iteration_fields(u_new)
-
-            if err < self.tol:
-                self.converged = True
-                self.n_iter = it
-                self.solution = u_new
-                self._finish_step()
-                return u_new
-
-            u_old = u_new
-
-        self.solution = u_old
-        self.n_iter = self.max_iter
-        if not self.impatientsolver:
-            raise RuntimeError(
-                f"Picard iteration did not converge in {self.max_iter} iterations. "
-                f"Last relative update norm: {self.residual_history[-1]:.3e}"
-            )
-        else:
-            print(f"Picard iteration did not converge in {self.max_iter} iterations. "
-                f"Last relative update norm: {self.residual_history[-1]:.3e}. Continuing..."
-            )
-            self._finish_step()
-            return u_new
+            self.residual_history.append(error)
+            if self.adaptive_relaxation and not use_newton:
+                self.relaxation = min(self.relaxation_max, max(self.relaxation_min, alpha*self.relaxation_growth))
+            z = trial
+            if error <= self.tol:
+                return accept(z, it, error)
+        self.solution, self.n_iter = z[:nfield].copy(), self.max_iter
+        raise RuntimeError(f'{self.nonlinear_method} did not converge in {self.max_iter} iterations; '
+                           f'nonlinear residual={self.residual_history[-1]:.3e}.')
 
     # ------------------------------------------------------------------
     # Material state commit

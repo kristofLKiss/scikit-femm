@@ -414,3 +414,13 @@ FEMM square-capacitor reference are covered. Sources, usage, assumptions and
 limits are in `wp4-electrostatics.md`, measurements in `baseline.md`, all file
 changes in `audit.md`. EQS, history/nonlinear/complex laws, general periodic/open
 boundaries, electrostatic forces and curved geometry are not claimed implemented.
+# WP5 solver extension (2026-10-20)
+
+`solvers/nonlinear.py` owns residual scaling and real-block numerical tangents;
+`solvers/linear.py` owns direct/GMRES/MINRES solves. `Solver` owns transactional
+steps, Picard/Newton/hybrid iteration, line search and reports. Optional problem
+hooks provide runtime preparation and an exact residual Jacobian. There is no
+new physics-specific branch in the solver. See `wp5-solvers.md` for contracts,
+equations, measured cost and history restrictions. Fixed relaxation is honored;
+failure always raises and never commits material state.
+

@@ -79,3 +79,10 @@ For every change, record path, exact changes, motivation, commands and results,
 and remaining risks. Physical behavior changes require analytical/reference
 validation and a decision note. The WP0.5 file inventory is in `audit.md`; its
 measured results and limitations are in `baseline.md`.
+# Execution update — 2026-10-20
+
+WP5 is implemented and validated (220 tests). The owner explicitly authorized
+WP4 EQS completion next, then WP6 cleanup/packaging and commit/push after a green
+full suite. WP7 remains unapproved. The older milestone notes below describe
+historical scope; current solver acceptance is in `wp5-solvers.md`.
+

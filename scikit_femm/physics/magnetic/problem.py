@@ -1518,6 +1518,14 @@ class MagneticProblem(skFemProblem):
 
 
 
+    def prepare_runtime_assembly(self):
+        """Promote forms before a runtime frequency activates complex eddy terms."""
+        if (AnalysisDomain(self.domain) != AnalysisDomain.TIME
+                and abs(self.fields.get('omega', 0)) > 0
+                and not np.issubdtype(np.dtype(self.dtype), np.complexfloating)):
+            self.dtype = complex
+            self.init_problem(out_file=self.out_file)
+
     def assemble_stiffness_linear(self):
         """
         Assemble stiffness of linear materials

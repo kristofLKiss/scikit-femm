@@ -5,7 +5,7 @@ import warnings
 
 import numpy as np
 from scipy.sparse import csr_matrix
-from scipy.sparse.linalg import MatrixRankWarning, spsolve
+from scipy.sparse.linalg import MatrixRankWarning, spsolve, gmres, minres
 
 
 @dataclass(frozen=True)
@@ -16,13 +16,16 @@ class LinearSolveResult:
     free_dofs: np.ndarray
 
 
-def solve_linear_system(matrix, rhs, *, prescribed=None, residual_tolerance=1e-10):
+def solve_linear_system(matrix, rhs, *, prescribed=None, residual_tolerance=1e-10,
+                        method='direct', maxiter=None, preconditioner=None):
     matrix, rhs = csr_matrix(matrix), np.asarray(rhs)
     if (matrix.shape[0] != matrix.shape[1] or rhs.shape != (matrix.shape[0],)
             or not np.all(np.isfinite(matrix.data)) or not np.all(np.isfinite(rhs))):
         raise ValueError('Provide a finite square matrix and compatible load vector.')
     if not np.isfinite(residual_tolerance) or residual_tolerance <= 0:
         raise ValueError('Residual tolerance must be positive and finite.')
+    if method not in ('direct', 'gmres', 'minres'):
+        raise ValueError('Linear method must be direct, gmres or minres.')
     fixed = dict(prescribed or {})
     for index, value in fixed.items():
         if (isinstance(index, bool) or not isinstance(index, (int, np.integer))
@@ -39,7 +42,21 @@ def solve_linear_system(matrix, rhs, *, prescribed=None, residual_tolerance=1e-1
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter('error', MatrixRankWarning)
-                vector[free] = spsolve(reduced, lifted)
+                if method == 'direct':
+                    vector[free] = spsolve(reduced, lifted)
+                else:
+                    if method == 'minres':
+                        difference = reduced-reduced.T
+                        if (np.iscomplexobj(reduced.data) or np.iscomplexobj(lifted)
+                                or np.linalg.norm(difference.data) > 128*np.finfo(float).eps*np.linalg.norm(reduced.data)):
+                            raise ValueError('MINRES requires a real symmetric matrix and RHS.')
+                        vector[free], info = minres(reduced, lifted, rtol=residual_tolerance,
+                                                   maxiter=maxiter, M=preconditioner)
+                    else:
+                        vector[free], info = gmres(reduced, lifted, rtol=residual_tolerance,
+                                                  atol=0, maxiter=maxiter, M=preconditioner)
+                    if info != 0:
+                        raise ValueError(f'{method} did not converge (info={info}).')
         except (MatrixRankWarning, RuntimeError) as error:
             raise ValueError('Singular linear system; check constraints and gauges.') from error
     if not np.all(np.isfinite(vector)):

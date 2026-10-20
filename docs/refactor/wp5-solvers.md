@@ -67,3 +67,73 @@ state rollback/commit, singular systems, finite-difference tangent directional
 checks, saturating B-H and thermal nonlinear cases, circuit conservation and
 Picard/Newton/hybrid comparisons. Re-run all existing baselines unchanged.
 Measured results and per-file migration records follow implementation.
+
+## Executed comparison
+
+Python 3.12.2, NumPy 2.3.4, SciPy 1.16.2, scikit-fem 11.0.0,
+Gmsh 4.14.1 (matching API/DLL), meshio 5.3.5. The original 181 tests passed
+before edits. The extended suite passed 218 tests before the final runtime
+frequency/fallback guards. Final totals are recorded in baseline.md.
+
+| Case / method | Iterations | Residual | Assemblies | Linear solves | Seconds |
+|---|---:|---:|---:|---:|---:|
+| Saturating B-H / Picard | 29 | 7.34e-10 | 59 | 29 | 0.111 |
+| Saturating B-H / Newton | 5 | 1.54e-16 | 197 | 5 | 0.279 |
+| Saturating B-H / hybrid | 6 | 1.54e-16 | 124 | 6 | 0.180 |
+| Nonlinear thermal BE step 2 / Picard | 11 | 9.73e-10 | 23 | 11 | 0.062 |
+| Nonlinear thermal BE step 2 / Newton | 2 | 9.41e-15 | 23 | 2 | 0.057 |
+| Nonlinear thermal BE step 2 / hybrid | 4 | 1.06e-10 | 18 | 4 | 0.047 |
+
+These small-case timings are illustrative, not controlled throughput results.
+Numerical Newton reduces iteration count but can increase assembly cost; retain
+Picard as default. Sparse LU is the general default, GMRES is validated on
+complex nonsymmetric systems, and MINRES on real symmetric indefinite systems.
+No large-scale preconditioner is claimed. The exact tangent hook accepts a
+real-block reduced Jacobian (`problem.residual_jacobian(z, free=..., residual=...)`).
+History trial mutations are isolated and rolled back; successful time steps
+commit exactly once. An impatient solver may no longer silently accept failure.
+
+## TEAM36 stopping-rule correction
+
+The old update-only baseline at precision 1e-4 was 14.4021249733 K temperature
+rise and 120841288.0887 W/m³ maximum mapped heat source. Replaying the old
+solver from Git reproduced these values. They remain historical observations,
+not an analytical benchmark target. A first study tightened only EM to 1e-8
+and left heat at 1e-4: 14.4194840926 K. Tightening **both** steps on the same
+mesh gives:
+
+| Precision | Rise [K] | Maximum heat source [W/m³] |
+|---:|---:|---:|
+| 1e-7 | 14.4536213213 | 120842655.4497 |
+| 1e-9 | 14.4536883434 | 120842771.0259 |
+| 1e-11 | 14.4536888779 | 120842771.9780 |
+
+The final difference is 5.35e-7 K and 7.88e-9 relative in heat source.
+The test now checks tolerance convergence (decreasing changes by >10 and
+<1e-5 K / <1e-6 relative final changes), rather than freezing an unconverged
+iteration. No benchmark material, table, mesh policy or weak form changed.
+The published induced-energy target remains **2.48e7 J**. This is a reduced
+one-second smoke case, not the full TEAM36 benchmark validation in WP7.
+
+## File migration record
+
+* `.gitignore`: excludes task environments, distributions and coverage caches.
+* `solvers/nonlinear.py` (new): row-scaled residual, complex real blocks,
+  central-difference tangent; cubic analytical derivative tests.
+* `solvers/linear.py`: direct/GMRES/MINRES with constraints and failure checks;
+  complex nonsymmetric and real indefinite tests.
+* `solvers/solver.py`: Picard/Newton/hybrid, residual gates, backtracking,
+  full circuit iterates, transactional state and step reports; finite grids,
+  initial-vector and control validation. Physics remains problem-owned.
+* `physics/magnetic/problem.py`: optional runtime preparation hook promotes
+  forms when a solver frequency activates complex mass after a DC definition;
+  tested against nonzero imaginary mass/field, without modifying its forms.
+* `tests/test_solvers.py` (new): algebraic and physical cases, constraints,
+  history, Curie temperatures, conductivity, nonlinear BE and circuit equations.
+* `tests/test_baseline.py`: retains legacy TEAM36 observations and adds the
+  measured tolerance study; all other original assertions remain unchanged.
+
+Remaining limits: numerical tangent storage/assembly cost is unsuitable for
+large meshes; no Newton history law without a validated trial tangent; legacy
+anisotropic Aphi and general circuit measure conventions are unchanged. Their
+physical review is not silently folded into solver refactoring.

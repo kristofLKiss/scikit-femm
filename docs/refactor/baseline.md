@@ -741,3 +741,22 @@ periodic boundaries, electrostatic forces/torques and curved mesh geometry are
 not claimed validated. Existing physical formulations, MeshPolicy, mortar,
 TEAM36 data and its `2.48e7 J` reference remain unchanged. Remaining API and
 migration limits are in `wp4-electrostatics.md`. WP5 has not been started.
+
+## WP5 — superseding solver validation (2026-10-20)
+
+The user authorized WP5 first, followed by WP4 completion and WP6. WP5 final:
+**220 passed, zero skips/failures, 451 deprecation warnings, 15.10 s**.
+Warnings arise from legacy NumPy matlib and scikit-fem `.value` calls and are
+scheduled for WP6 cleanup. Dependency versions match the prior baseline.
+The 39 new cases validate residual gates, exact constraints, history isolation,
+complex/indefinite linear algebra, nonlinear B-H, thermal BE, Curie models,
+temperature conductivity, complex circuits and runtime frequency promotion.
+
+`wp5-solvers.md` records equations, timings, per-file changes and limitations.
+The original TEAM36 update-only observations are retained above. A new
+fixed-mesh tolerance study at 1e-7/1e-9/1e-11 produces temperature rises
+14.4536213213 / 14.4536883434 / 14.4536888779 K and heat-source maxima
+120842655.4497 / 120842771.0259 / 120842771.9780 W/m³. Successive errors shrink
+by more than ten, with final changes 5.35e-7 K and 7.88e-9 relative.
+The test checks convergence rather than replacing the old observation with an
+arbitrary new target. Physical tables and the **2.48e7 J** reference are unchanged.
