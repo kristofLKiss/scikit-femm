@@ -2,6 +2,11 @@ __pycache__/
 .pytest_cache/
 *.py[cod]
 .wp0tmp/
+.wp*tmp/
+.venv/
+/dist/
+.coverage
+htmlcov/
 /build/
 *.egg-info/
 *.msh
