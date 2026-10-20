@@ -2,3 +2,11 @@
 
 from .problem import *
 from .size_fields import apply_material_mesh_fields
+from .interface import (
+    InterfaceError, InterfaceKind, InterfaceMapping, InterfaceMetric,
+    InterfaceSide, MeshInterface, PolylineTrace, TraceGeometry,
+)
+from .conforming import (
+    ConformingInterface, FieldTraces, FluxBalance, InterfaceQuadrature,
+    build_conforming_interface,
+)
