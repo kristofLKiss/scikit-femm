@@ -1067,6 +1067,7 @@ class MagneticProblem(skFemProblem):
             3: ElementTriP3(),
             4: ElementTriP4(),
         }.get(polyord, ElementTriP1())
+        self.polyord = polyord
 
         self.geomtype = type
         self.frequency = float(freq)

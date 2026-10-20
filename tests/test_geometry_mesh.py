@@ -6,10 +6,16 @@ import gmsh
 import meshio
 import numpy as np
 import pytest
-from skfem import MeshTri
+from skfem import Basis, MeshTri
 
 from scikit_femm.core.general import AnalysisDomain, Boundary, LengthUnit, Material
 from scikit_femm.geometry.primitives import CircleArc, Geometry, Line, Node
+from scikit_femm.materials.mesh_policy import (
+    BoxRefinement,
+    ConstantMeshPolicy,
+    StructuredMeshPolicy,
+    resolve_mesh_policy,
+)
 from scikit_femm.physics.magnetic import MagneticProblem
 
 
@@ -94,6 +100,7 @@ def test_material_label_boundary_physical_tags_and_triangle_mesh(tmp_path, monke
     assert problem.skmesh.p.shape[0] == 2
     assert problem.skmesh.t.shape[0] == 3
     assert problem.skmesh.t.shape[1] > 0
+    assert Basis(problem.skmesh, problem.elemtype).N > 0
     assert "air" in problem.skmesh.subdomains
     assert len(problem.skmesh.subdomains["air"]) == problem.skmesh.t.shape[1]
 
@@ -139,3 +146,151 @@ def test_gmsh_arc_entity_and_named_physical_boundary(tmp_path, monkeypatch):
     finally:
         if gmsh.is_initialized():
             gmsh.finalize()
+
+
+def _rectangular_grid(nx, ny):
+    geometry = Geometry()
+    nodes = {(i, j): Node(float(i), float(j), meshsize=0.5)
+             for i in range(nx + 1) for j in range(ny + 1)}
+    edges = set()
+    for i in range(nx):
+        for j in range(ny):
+            corners = ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))
+            for index, first in enumerate(corners):
+                second = corners[(index + 1) % 4]
+                edge_key = tuple(sorted((first, second)))
+                if edge_key not in edges:
+                    geometry.add_line(Line(nodes[first], nodes[second]))
+                    edges.add(edge_key)
+    return geometry
+
+
+def test_four_adjacent_material_policies_reconcile_conforming_quad_edges(tmp_path, monkeypatch):
+    """Different material sizes/counts share resolved transfinite interfaces."""
+    monkeypatch.chdir(tmp_path)
+    problem = MagneticProblem(mesh_file=str(tmp_path / "four-materials.msh"))
+    problem.define_problem(0.0, LengthUnit.METERS, "planar", domain=AnalysisDomain.FREQUENCY)
+    problem.create_gmsh_geometry(_rectangular_grid(2, 2))
+
+    policies = [
+        StructuredMeshPolicy(nodes_x=3, nodes_y=3, recombine=True),
+        StructuredMeshPolicy(nodes_x=4, nodes_y=4, recombine=True),
+        StructuredMeshPolicy(nodes_x=5, nodes_y=3, recombine=True),
+        StructuredMeshPolicy(nodes_x=3, nodes_y=5, recombine=True),
+    ]
+    sizes = [0.8, 0.6, 0.5, 0.7]
+    materials = []
+    for index, (size, structured) in enumerate(zip(sizes, policies)):
+        material = Material(
+            material_name=f"region-{index}",
+            mesh_size=size,
+            mesh_policy=ConstantMeshPolicy(
+                mesh_size=size,
+                prefer_structured=True,
+                structured=structured,
+            ),
+        )
+        problem.add_material(material)
+        problem.define_block_label(Node(index % 2 + 0.5, index // 2 + 0.5), material)
+        materials.append(material)
+
+    problem.create_skfem_mesh(verbose=0)
+
+    assert problem.mesh_cell_type == "quad"
+    assert problem.skmesh.p.shape[0] == 2
+    assert problem.skmesh.t.shape[0] == 4
+    assert set(problem.skmesh.subdomains) == {mat.material_name for mat in materials}
+    assert all(len(problem.skmesh.subdomains[mat.material_name]) > 0 for mat in materials)
+    mesh = meshio.read(problem.mesh_location)
+    assert mesh.cells_dict["quad"].shape[0] == problem.skmesh.t.shape[1]
+    assert Basis(problem.skmesh, problem.elemtype).N > 0
+    assert all(mesh.field_data[mat.material_name][1] == 2 for mat in materials)
+
+    points = problem.skmesh.p
+    for y0, expected_count in ((0.0, 4), (1.0, 5)):
+        interface_nodes = np.flatnonzero(
+            (np.abs(points[0] - 1.0) < 1.0e-10)
+            & (points[1] >= y0 - 1.0e-10)
+            & (points[1] <= y0 + 1.0 + 1.0e-10)
+        )
+        assert len(interface_nodes) == expected_count
+        assert len(np.unique(np.round(points[1, interface_nodes], 10))) == expected_count
+
+
+def test_material_box_refinement_generates_finer_skin_region(tmp_path, monkeypatch):
+    """A material-local box policy refines near a designated skin region."""
+    monkeypatch.chdir(tmp_path)
+    geometry, _ = _square_geometry()
+    # Stretch the square while retaining straight-sided faces.
+    for node in geometry.nodes:
+        node.x *= 4.0
+    for line in geometry.lines:
+        line.start_pt = next(n for n in geometry.nodes if n.id == line.start_pt.id)
+        line.end_pt = next(n for n in geometry.nodes if n.id == line.end_pt.id)
+
+    problem = MagneticProblem(mesh_file=str(tmp_path / "skin-refinement.msh"))
+    problem.define_problem(0.0, LengthUnit.METERS, "planar", domain=AnalysisDomain.FREQUENCY)
+    problem.create_gmsh_geometry(geometry)
+    material = Material(
+        material_name="conductor",
+        mesh_size=0.5,
+        mesh_policy=ConstantMeshPolicy(
+            refinements=(BoxRefinement((0.0, 0.0, 0.8, 1.0), mesh_size=0.12, thickness=0.2),),
+        ),
+    )
+    problem.add_material(material)
+    problem.define_block_label(Node(2.0, 0.5), material)
+    problem.create_skfem_mesh(verbose=0)
+
+    centers = problem.skmesh.p[:, problem.skmesh.t].mean(axis=1)
+    left = problem.skmesh.t[:, centers[0] < 0.8]
+    right = problem.skmesh.t[:, centers[0] > 2.0]
+    left_sizes = np.linalg.norm(
+        problem.skmesh.p[:, left[:, 0]] - problem.skmesh.p[:, left[:, 1]], axis=0
+    )
+    right_sizes = np.linalg.norm(
+        problem.skmesh.p[:, right[:, 0]] - problem.skmesh.p[:, right[:, 1]], axis=0
+    )
+    assert len(left_sizes) > 0 and len(right_sizes) > 0
+    assert float(np.median(left_sizes)) < float(np.median(right_sizes))
+
+
+def test_mesh_policy_defaults_to_legacy_material_size():
+    material = Material(material_name="air", mesh_size=0.35)
+    resolved = resolve_mesh_policy(material)
+    assert resolved.mesh_size == pytest.approx(0.35)
+    assert resolved.prefer_structured is False
+    assert resolved.refinements == ()
+
+
+def test_transfinite_progression_creates_graded_skin_normal_nodes(tmp_path, monkeypatch):
+    """A progression policy grades the structured mesh toward the billet skin."""
+    monkeypatch.chdir(tmp_path)
+    problem = MagneticProblem(mesh_file=str(tmp_path / "graded-skin.msh"))
+    problem.define_problem(0.0, LengthUnit.METERS, "planar", domain=AnalysisDomain.FREQUENCY)
+    problem.create_gmsh_geometry(_rectangular_grid(1, 1))
+    material = Material(
+        material_name="billet",
+        mesh_size=0.25,
+        mesh_policy=ConstantMeshPolicy(
+            prefer_structured=True,
+            structured=StructuredMeshPolicy(
+                nodes_x=9,
+                nodes_y=3,
+                recombine=True,
+                distribution_x="Progression",
+                coefficient_x=1.5,
+            ),
+        ),
+    )
+    problem.add_material(material)
+    problem.define_block_label(Node(0.5, 0.5), material)
+    problem.create_skfem_mesh(verbose=0)
+
+    points = problem.skmesh.p
+    skin_nodes = points[:, np.abs(points[1]) < 1.0e-6]
+    skin_nodes = skin_nodes[:, np.argsort(skin_nodes[0])]
+    assert len(skin_nodes[0]) == 9
+    spacing = np.diff(skin_nodes[0])
+    assert np.all(spacing > 0.0)
+    assert float(np.max(spacing) / np.min(spacing)) > 1.2

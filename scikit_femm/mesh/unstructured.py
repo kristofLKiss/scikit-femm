@@ -3,7 +3,11 @@
 from pathlib import Path
 
 import gmsh
-from skfem import MeshTri
+import meshio
+import numpy as np
+from skfem import ElementQuad1, ElementQuad2, ElementQuadP, MeshQuad, MeshTri
+
+from ..materials.mesh_policy import resolve_mesh_policy
 
 
 class UnstructuredMeshMixin:
@@ -44,6 +48,7 @@ class UnstructuredMeshMixin:
         # We want to set mesh controlled by settings in the material:
         # NOTE: we could possibly account for material properties (nu) as well to avoid ill-conditioned matrices
         self.apply_material_mesh_fields(halo_factor=self.compute_halo(50))
+        self.apply_transfinite_mesh()
         gmsh.model.occ.synchronize()
         # gmsh.option.setNumber("Mesh.SaveAll", 1)
         gmsh.option.setNumber("Mesh.MshFileVersion", 2.2)
@@ -78,37 +83,42 @@ class UnstructuredMeshMixin:
         self.build_gmsh_boundaries()
         self.build_gmsh_faces()  # This is needed to create taggable faces from the wireframe model.
         self.create_gmsh_mesh(closeApiAfterDone=1)
-        # Now we have a gmsh mesh at self.mesh_location, but we need an skmesh...
-        if not(verbose):
-            self.skmesh = MeshTri.load(self.mesh_location)
-        else:
-            data = ['point_data', 'cell_data', 'field_data','cell_data_dict']
-            self.skmesh = MeshTri.load(self.mesh_location, out=data)
-            n_nodes_s=self.skmesh.p.shape[1]
-            n_tri_s=self.skmesh.t.shape[1]
-            # Access raw tags directly
-            elements_tag = data[3]['gmsh:physical']['triangle']
-            field_data = data[2]  # Contains tag-to-name mapping
-            print("[scikit-fem]")
-            print("  nodes:", n_nodes_s)
-            print("  tris :", n_tri_s)
-            if self.gmsh_initialised:
-                gmsh_nodetags, _, _ = gmsh.model.mesh.getNodes();
-                n_nodes_gmsh = len(gmsh_nodetags)
-                elemTypes, elemTags, elemNodeTags = gmsh.model.mesh.getElements(dim=2)
-                n_tri_gmsh = 0
-                for etype, etags in zip(elemTypes, elemTags):
-                    name, dim, order, numNodes, *_ = gmsh.model.mesh.getElementProperties(etype)
-                    if dim == 2 and name.lower().startswith("triangle"):
-                        n_tri_gmsh += len(etags)
-                print("[gmsh]")
-                print("  nodes:", n_nodes_gmsh)
-                print("  tris :", n_tri_gmsh)
+        # Import only homogeneous 2D cell families: scikit-fem needs a
+        # matching mesh and finite element and does not accept silent quad-to-
+        # triangle coercion in this facade.
+        raw_mesh = meshio.read(self.mesh_location)
+        cell_types = raw_mesh.cells_dict
+        has_triangles = bool(cell_types.get("triangle", np.empty((0, 3))).shape[0])
+        has_quads = bool(cell_types.get("quad", np.empty((0, 4))).shape[0])
+        if has_triangles and has_quads:
+            raise RuntimeError(
+                "Gmsh produced a mixed triangle/quadrilateral mesh; one scikit-fem element family "
+                "is required. Set recombine consistently on all meshed faces or use unstructured triangles."
+            )
+        if not has_triangles and not has_quads:
+            raise RuntimeError(f"No supported 2D triangle or quadrilateral cells in '{self.mesh_location}'.")
 
-                # --- comparison ---
-                print("[compare]")
-                print("  nodes diff:", n_nodes_s - n_nodes_gmsh)
-                print("  tris  diff:", n_tri_s - n_tri_gmsh)
+        self.mesh_cell_type = "quad" if has_quads else "triangle"
+        mesh_type = MeshQuad if has_quads else MeshTri
+        if has_quads:
+            order = getattr(self, "polyord", 1)
+            if order == 1:
+                self.elemtype = ElementQuad1()
+            elif order == 2:
+                self.elemtype = ElementQuad2()
+            else:
+                self.elemtype = ElementQuadP(order)
+
+        if not verbose:
+            self.skmesh = mesh_type.load(self.mesh_location)
+        else:
+            data = ["point_data", "cell_data", "field_data", "cell_data_dict"]
+            self.skmesh = mesh_type.load(self.mesh_location, out=data)
+            n_nodes = self.skmesh.p.shape[1]
+            n_elements = self.skmesh.t.shape[1]
+            print("[scikit-fem]")
+            print("  nodes:", n_nodes)
+            print(f"  {self.mesh_cell_type}s:", n_elements)
         return
 
     def compute_halo(self,base_factor: float = 10.0,alpha: float = 0.8,min_ratio: float = 1.0,max_factor: float | None = None) -> float:
@@ -121,9 +131,10 @@ class UnstructuredMeshMixin:
         """
 
         mesh_sizes = [
-            float(mat.mesh_size)
+            resolve_mesh_policy(mat).mesh_size
             for mat in self.materials.values()
             if getattr(mat, "mesh_size", None) not in (None, 0)
+            or getattr(mat, "mesh_policy", None) is not None
         ]
         if len(mesh_sizes) < 2:
             return base_factor
@@ -207,6 +218,12 @@ class UnstructuredMeshMixin:
                     last_err = e
             raise RuntimeError(f"Cannot set surface list on field {fid}; last error: {last_err}")
 
+        resolved_policies = {
+            name: resolve_mesh_policy(self.materials[name])
+            for name in faces_by_material
+            if name in self.materials
+        }
+
         for matname, faces in faces_by_material.items():
             mat = self.materials.get(matname)
             if mat is None or getattr(mat, "mesh_size", None) is None:
@@ -214,11 +231,17 @@ class UnstructuredMeshMixin:
 
             faces = list(map(int, faces))
 
+            policy = resolved_policies[matname]
             # Base size inside this material (meters)
-            size_min_m = float(mat.mesh_size) * float(self.unit)
+            size_min_m = policy.mesh_size * float(self.unit)
 
             # Halo thickness (meters): allow override in *model units* like everything else
-            halo_th_model = halo_override.get(matname, halo_factor * float(mat.mesh_size))
+            if getattr(mat, "mesh_policy", None) is None:
+                # Preserve the old globally computed halo behavior for legacy materials.
+                material_halo_factor = halo_factor
+            else:
+                material_halo_factor = policy.halo_factor
+            halo_th_model = halo_override.get(matname, material_halo_factor * policy.mesh_size)
             halo_th_model = max(float(halo_th_model), float(halo_min))
             halo_th_m = halo_th_model * float(self.unit)
 
@@ -250,6 +273,22 @@ class UnstructuredMeshMixin:
             # IMPORTANT: We want this material influence to apply everywhere (so it can refine nearby air),
             # but the Min across all materials will ensure the smallest size wins locally.
             all_fields.append(f_eval)
+
+            # Optional material-owned local refinement. Gmsh box fields use SI
+            # coordinates and sizes here, matching the legacy background fields.
+            for refinement in policy.refinements:
+                x_min, y_min, x_max, y_max = refinement.bounds
+                f_box = gmsh.model.mesh.field.add("Box")
+                gmsh.model.mesh.field.setNumber(f_box, "VIn", refinement.mesh_size * self.unit)
+                gmsh.model.mesh.field.setNumber(f_box, "VOut", size_max_m)
+                gmsh.model.mesh.field.setNumber(f_box, "XMin", x_min * self.unit)
+                gmsh.model.mesh.field.setNumber(f_box, "XMax", x_max * self.unit)
+                gmsh.model.mesh.field.setNumber(f_box, "YMin", y_min * self.unit)
+                gmsh.model.mesh.field.setNumber(f_box, "YMax", y_max * self.unit)
+                gmsh.model.mesh.field.setNumber(f_box, "ZMin", -0.5 * self.unit)
+                gmsh.model.mesh.field.setNumber(f_box, "ZMax", 0.5 * self.unit)
+                gmsh.model.mesh.field.setNumber(f_box, "Thickness", refinement.thickness * self.unit)
+                all_fields.append(f_box)
 
         # Combine all material influences
         f_final = gmsh.model.mesh.field.add("Min")

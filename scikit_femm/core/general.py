@@ -2,6 +2,10 @@ from abc import ABC, abstractmethod
 from enum import Enum
 from dataclasses import dataclass, field
 from typing import Optional, List, Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ..materials.mesh_policy import MeshPolicy
 class AutoMeshOption(Enum):
     CUSTOM_MESH = 0
     AUTOMESH = 1
@@ -10,6 +14,7 @@ class Material(ABC):
     material_name: str
     auto_mesh: AutoMeshOption = AutoMeshOption.AUTOMESH
     mesh_size: float = 0.0
+    mesh_policy: "MeshPolicy | None" = None
     b = None
     h = None
     material_positions: list = None

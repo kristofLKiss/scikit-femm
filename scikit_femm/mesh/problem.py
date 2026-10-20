@@ -40,9 +40,10 @@ from ..geometry.entities import skfem_arc, skfem_blocklabel, skfem_node, skfem_s
 from .gmsh_geometry import GmshGeometryMixin
 from .tags import PhysicalTagMixin
 from .unstructured import UnstructuredMeshMixin
+from .transfinite import TransfiniteMeshMixin
 
 ##----------------------------------- PROBLEM --------------------------------------------------------------------- ##
-class skFemProblem(GmshGeometryMixin, PhysicalTagMixin, UnstructuredMeshMixin):
+class skFemProblem(GmshGeometryMixin, PhysicalTagMixin, UnstructuredMeshMixin, TransfiniteMeshMixin):
     """Our main class that contains everything that is needed for calculation. Settings, geometry, materials,
     boundary conditions, mesh, postprocessing requests and results. Most of the things are TBI"""
 
