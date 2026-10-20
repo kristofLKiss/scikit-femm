@@ -88,7 +88,7 @@ transient thermal problem. It agrees with the v3.3 example on:
 | Curie temperature | 770 °C | 770 °C | Match |
 | Convection/emissivity | 7 W m⁻² K⁻¹ / 0.8 | Same | Match |
 | External temperatures | lateral 70 °C, end 25 °C | Same | Match |
-| Table 3 induced energy | `2.48e-7 J` Model A C=20; `2.42e-7 J` C=100; `2.42e-7 J` Model B α=6; `2.45e-7 J` α=16 | Not captured from example | Not yet numerically compared |
+| Table 3 induced energy | `2.48e7 J` Model A C=20; `2.42e7 J` C=100; `2.42e7 J` Model B α=6; `2.45e7 J` α=16 | Not captured from example | Corrected to the owner-provided TEAM36.md transcription; not yet numerically compared |
 
 The paper's copper conductor wall is 3 mm. The model represents turns as solid
 impressed-current regions, assigns copper conductivity zero and omits tube
