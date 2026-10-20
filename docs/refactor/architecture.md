@@ -1,4 +1,4 @@
-# Package architecture through the WP2 conforming stage
+# Package architecture through WP2 stationary mortar coupling
 
 ## WP0.5 initial package layout (superseded in WP1)
 
@@ -90,8 +90,16 @@ graph TD
   unstructured --> mesh
   transfinite --> mesh
   descriptors[mesh.interface] --> conforming[mesh.conforming]
+  descriptors --> trace[mesh.trace]
+  trace --> conforming
+  trace --> stationary[mesh.nonconforming]
+  descriptors --> stationary
   skfem[scikit-fem InteriorFacetBasis] --> conforming
+  facetbasis[scikit-fem FacetBasis] --> stationary
+  stationary --> mortar[coupling.mortar]
+  scipy[SciPy sparse blocks and direct solve] --> mortar
   conforming --> mesh
+  stationary --> mesh
   core[core.general] --> mesh
   circuits[coupling.circuits] --> mesh
   core --> magnetic[physics.magnetic.problem]
@@ -133,9 +141,11 @@ Exception-safe lifecycle ownership remains unaddressed in WP1.
 | `scikit_femm.mesh` | `skFemProblem`, mesh-related FEMM node/label classes, `get_si`, `apply_material_mesh_fields`, triangle/quad import |
 | `scikit_femm.mesh.interface` | Generator-independent `MeshInterface`, `InterfaceSide`, `InterfaceKind`, `TraceGeometry`, `PolylineTrace`, `InterfaceMapping`, `InterfaceMetric` |
 | `scikit_femm.mesh.conforming` | `build_conforming_interface`, `ConformingInterface`, quadrature/field/flux observation data; zero additional DOFs or constraints |
+| `scikit_femm.mesh.trace` | Shared `InterfaceQuadrature`, `FieldTraces`, `FluxBalance`, topology and scalar diagnostic helpers; conforming data imports retained |
+| `scikit_femm.mesh.nonconforming` | `build_stationary_interface`, `StationaryInterface`; independent scalar P1/Q1 traces and common intersection quadrature |
 | `scikit_femm.physics.magnetic` | magnetic materials/constitutive models, boundary models, `MagneticProblem` and existing formulation helpers |
 | `scikit_femm.physics.thermal` | thermal materials/models, `HeatProblem`, thermal weak-form helpers |
-| `scikit_femm.coupling` | `CurrentSource`, `VoltageSource`, `FieldCircuit`, `CircuitNetwork` |
+| `scikit_femm.coupling` | `CurrentSource`, `VoltageSource`, `FieldCircuit`, `CircuitNetwork`; lazy mortar exports `DirichletData`, `MortarCoupling`, `MortarSystem`, `MortarSolution`, `MortarDiagnostics`, `build_mortar_coupling` |
 | `scikit_femm.solvers` | `Solver` |
 | `scikit_femm.post` | magnetic point evaluators, energy/flux/force/torque/loss postprocessors |
 | `scikit_femm.visualization` | geometry/field plotting, export and thermal-history animation |
@@ -205,10 +215,49 @@ Explicit planar depth and axisymmetric `azimuthal_span*r` metrics avoid
 implicit geometric factors. Complex values are retained and diagnostic norms
 use conjugate magnitudes. Normal flux is supplied by the physical caller;
 the layer does not reinterpret magnetic `A_phi` as a scalar thermal field.
-Independent and moving descriptors provide no coupling equations yet.
+The moving descriptor remains metadata only; the stationary independent-mesh
+implementation is described below.
 
-The design, method comparison, sources, API example and nonconforming decision
-gate are in [wp2-interfaces.md](wp2-interfaces.md). The conforming stage passes
-29 new tests plus all 14 existing regressions. WP2 remains open for the method
-decision and subsequent stationary nonconforming implementation. WP3 requires
-separate authorization.
+The design, method comparison, sources and API example are in
+[wp2-interfaces.md](wp2-interfaces.md). The conforming stage passes 29 cases
+plus all 14 previous regressions. These tests remain unchanged after the
+stationary implementation. WP3 requires separate authorization.
+
+## WP2 stationary independent-mesh coupling
+
+The owner approved the proposed mortar-Lagrange-multiplier method.
+`mesh/trace.py` extracts common topology, observation data and integration
+helpers from `mesh/conforming.py`; the latter retains public data re-exports.
+`mesh/nonconforming.py` binds two native scalar P1/Q1 bases and physical
+boundary facet groups to identical quadrature points, subdividing at the union
+of both traces' arclength breaks. Position and normal checks use coordinate-
+scaled machine roundoff, without snapping or fixed decimal rounding. It keeps
+independent node/DOF IDs and supplies no volume meshing behavior.
+
+`coupling/mortar.py` receives existing native physics matrices/loads, builds
+physical-weighted B blocks and a multiplier mass, merges only open-trace
+endpoint pairs through a Boolean prolongation P, and assembles the sparse
+saddle system. Modified P1 multipliers on open traces are constant on the
+endpoint intervals and retain a partition of unity; closed traces use full
+periodic P1 hats. Strong Dirichlet elimination propagates endpoint values and
+lifts both primal and multiplier equations. The supplied magnetic/thermal
+operators retain their complex dtype, coefficients and symmetry properties.
+The reference solve uses SciPy `spsolve`; rank/gauge/singularity failures are
+reported without regularization. Small-system stability and condition
+diagnostics are separate opt-in operations.
+
+The dependency is from coupling to the stationary trace adapter and generic
+metadata. Circuit exports keep their existing eager behavior; mortar exports
+are lazy so importing the circuit module from the broad mesh facade does not
+re-enter a partially initialized mesh package. No physics module imports the
+new mortar implementation. There is no implicit change to existing Solver or
+problem constructors; callers explicitly assemble the two-domain system.
+
+The supported scope, equations, sign/metric conventions and usage are in
+[wp2-mortar.md](wp2-mortar.md). All 79 cases pass, including 36 new mortar
+cases and the unchanged 43 accepted tests. Support is scalar P1/Q1 on one
+coincident straight-sided component with an identity stationary mapping.
+Higher-order, vector/DG/curved, automatic crosspoint graphs, interior trace
+Dirichlet prescriptions, nonlinear/time/circuit mortar orchestration and
+moving/finite-gap equations require further work. Existing workflows and
+MeshPolicy behavior are preserved. No WP3 implementation is included.

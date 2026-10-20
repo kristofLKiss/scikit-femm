@@ -1,16 +1,18 @@
-# WP2: mesh interfaces, conforming stage and coupling decision
+# WP2: mesh interfaces, method comparison and stationary coupling
 
-Status: conforming metadata, topology and scalar diagnostics implemented and
-validated. All 29 interface cases and 14 accepted baseline cases pass.
-Nonconforming coupling equations await presentation and owner selection of
-the method below. No WP3 work is included.
+Status: conforming metadata/topology and the owner-approved stationary
+mortar-Lagrange-multiplier implementation are validated. All 79 cases pass:
+29 conforming cases, 36 mortar cases and 14 prior baseline cases. The original
+comparison below informed the owner's selection; the implemented spaces,
+endpoint equations, API and limits are in [wp2-mortar.md](wp2-mortar.md).
+No WP3 work is included.
 
 ## Three separate interface contracts
 
 | Use case | Topology / unknowns | Mapping | Current implementation scope |
 |---|---|---|---|
 | Conforming, one mesh | Both domains reference the same mesh facets, nodes and continuous scalar FE trace DOFs | Identity in one physical frame | Detect and orient topology; evaluate both traces and normals; integrate diagnostics. Add zero unknowns and zero constraints. |
-| Stationary nonconforming | Independent mesh and DOF identifiers on the two sides | Coincident geometric traces with independently sampled parameters | Metadata contract and method comparison only. A common integration segmentation and an approved variational coupling will be needed. |
+| Stationary nonconforming | Independent mesh and DOF identifiers on the two sides | Coincident geometric traces with independently sampled parameters | Common trace-intersection quadrature and mortar coupling for scalar P1/Q1, modified open/periodic closed multipliers, endpoint identification, sparse saddle solve and diagnostics. |
 | Future moving air gap | Independent rotor/stator traces, mesh IDs and frames; traces may lie at different radii | Angular parameter, offset, period and complex phase metadata | Reserve this representation; do not identify a finite air-gap band with a zero-thickness continuity interface. No motion equation, band element or torque formula is selected here. |
 
 `mesh/interface.py` contains generator-independent descriptors:
@@ -116,7 +118,7 @@ Chernov and Hansbo give an explicit lower penalty bound and h/p error analysis
 for nonmatched triangular/parallelogram interfaces:
 [hp-Nitsche paper](https://research.chalmers.se/en/publication/216315).
 
-### Proposed first stationary method (not yet implemented)
+### Selected and implemented first stationary method
 
 Use a mortar Lagrange-multiplier formulation for scalar P1/Q1 traces on
 stationary coincident interfaces. Use a literature-stable modified trace
@@ -127,8 +129,8 @@ scaled discrete inf-sup indicator for the supported mesh ratios. Keep dual
 biorthogonal elimination as a later optimization after the reference saddle
 form passes validation.
 
-The proposed algebra, with the selected complex variational convention
-explicit, is
+The initial block proposal, before endpoint identification and boundary
+elimination, with the complex variational convention explicit, is
 
 ```text
 [ A0   0    B0^H ] [ U0 ]   [ f0 ]
@@ -139,17 +141,21 @@ explicit, is
 Here `Bi` integrates multiplier tests against the side-i field trace using
 the same physical intersections and metric; `H` denotes the conjugate
 transpose under a sesquilinear convention. Existing real trace bases give
-real B blocks. The actual harmonic production assembly convention must be
-reconciled explicitly before integrating this formulation into magnetic
-solves; the conforming stage changes no such convention.
+real B blocks. The implementation preserves supplied harmonic production
+blocks exactly, without conjugating or symmetrizing them, and validates this
+with a manufactured complex magnetic patch. Open endpoints use a Boolean
+prolongation on this initial system; the full equations and Dirichlet lifting
+are specified in `wp2-mortar.md`.
 
 This approach keeps subdomain physics operators intact, exposes a flux
 unknown for conservation checks and avoids choosing a generic penalty for
 both thermal and magnetic formulations. Costs are the extra unknowns and
-stable multiplier construction. Before implementation, obtain the owner's
-method decision as requested. Then validate unequal mesh ratios, orientation,
-Dirichlet endpoint elimination, real/complex patches, axisymmetric measure,
-flux moments, refinement, conditioning and constraint rank.
+stable multiplier construction. The owner explicitly approved this method.
+Unequal mesh ratios, orientation, Dirichlet endpoint elimination, real/complex
+patches, axisymmetric measure, flux moments, refinement, conditioning and
+constraint rank have now been tested; measurements are in `baseline.md`.
+The discrete trace L2 indicator is a validation diagnostic, not a general
+proof of PDE inf-sup stability.
 
 ## Future motion compatibility and reference usage
 
@@ -195,8 +201,11 @@ triangles, hierarchical Q3, distorted bilinear quads, shuffled cell ordering,
 multiple components, branching diagnostics and immutable metadata. Analytical
 and refinement measurements are recorded in `baseline.md`.
 
-Remaining scope: nonmatching intersection quadrature, a stable multiplier
-space, its rank/conditioning study and actual coupling matrices are not
-implemented. The moving descriptor is tested with two analytic circular
-trace implementations at distinct radii, frames and complex phase metadata;
-it does not simulate rotor motion or an air-gap band.
+The stationary implementation now supplies intersection quadrature,
+endpoint-modified/periodic P1 multipliers, rank/conditioning diagnostics and
+coupling matrices; see `wp2-mortar.md`. It adds 36 passing tests without
+changing these conforming checks. The moving descriptor is tested with two
+analytic circular trace implementations at distinct radii, frames and complex
+phase metadata; it does not simulate rotor motion or an air-gap band. Moving
+equations, curved/high-order/vector adapters, automatic crosspoint graphs and
+nonlinear/time/circuit mortar orchestration remain outside the validated scope.

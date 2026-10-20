@@ -1,8 +1,10 @@
 # WP2 stationary mortar implementation
 
 The owner approved the mortar-Lagrange-multiplier proposal after the conforming
-stage. This note specifies the implementation before code changes. WP3 and
-moving air-gap equations remain outside this step.
+stage. The specification below was checkpointed before code changes in
+`d9a1cd9`. The stationary reference implementation and validation are now
+complete for the supported spaces below. WP3 and moving air-gap equations
+remain outside this step.
 
 ## Discrete spaces and endpoint treatment
 
@@ -111,3 +113,85 @@ Read-only references consulted: scikit-fem `supermeshing.py`,
 04. The runtime remains scikit-fem 11.0.0, Gmsh 4.14.1, NumPy 2.3.4 and SciPy
 1.16.2. Public APIs are checked against [scikit-fem documentation](https://scikit-fem.readthedocs.io/en/stable/api.html)
 and [SciPy spsolve](https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.spsolve.html).
+
+## Implemented API and migration
+
+`mesh/trace.py` now holds the shared topology, quadrature and diagnostic data
+previously defined in `mesh/conforming.py`; their conforming imports remain
+available. `mesh/nonconforming.py` adds the independent-boundary adapter.
+`coupling/mortar.py` owns the variational equations and reference direct solve.
+Neither mesh generator nor production physics needs an interface-specific
+branch. The existing circuit exports remain eager; the new mortar exports in
+`coupling/__init__.py` are lazy to avoid a mesh-facade/circuit import cycle.
+
+```python
+from scikit_femm.mesh import InterfaceMetric, build_stationary_interface
+from scikit_femm.coupling import DirichletData, build_mortar_coupling
+
+# b0/b1 are independent scalar P1/Q1 Basis objects. "contact" names boundary
+# facets, not a material volume. A0/A1 and f0/f1 are assembled by the caller.
+trace = build_stationary_interface(
+    b0, "contact", b1, "contact", interface_id="thermal-contact",
+    mesh_ids=("left-mesh", "right-mesh"), domain_ids=("left", "right"),
+    metric=InterfaceMetric(depth=0.01),
+)
+mortar = build_mortar_coupling(trace)  # coarser side by default
+conditions = (DirichletData(D0, g0[D0]), DirichletData(D1, g1[D1]))
+system = mortar.assemble_system((A0, A1), (f0, f1), dirichlet=conditions)
+result = system.solve()
+u0, u1 = result.fields                 # restored native coefficient vectors
+lambda_at_quadrature = mortar.evaluate_multiplier(result.multiplier)
+diagnostics = system.diagnostics(max_dense_dofs=512)  # small validation cases
+```
+
+The volume forms and the interface metric must use the same physical measure.
+The interface does not insert a depth or revolution factor into supplied
+matrices. Assemble unconstrained native matrices/loads; supply strong boundary
+data here so that both primal and multiplier rows receive the correct lifting.
+`assemble_system` exposes full and reduced sparse matrices for inspection or
+integration with another linear solver. Rebuild the trace/coupling after mesh,
+space or mapping changes. No existing constructor was replaced.
+
+## Executed validation and limits
+
+On 2026-10-20 the final full run passed **79 tests**, no skips/failures, with
+17 existing deprecation warnings in **3.54 s**. This includes all 43 unchanged
+accepted cases and 36 new mortar cases. See [baseline.md](baseline.md#wp2-stationary-mortar-validation)
+for commands, measured values and error thresholds. New cases cover:
+
+- Four triangle/quad pairings; real/complex two-material analytical patches;
+  open endpoints both prescribed and free, with nonzero multiplier lifting.
+- Exact common quadrature, normals, reversed domain order, an explicitly
+  selected finer multiplier side, and a closed stationary square trace.
+- Existing thermal planar/axisymmetric operators, complex harmonic planar
+  magnetic stiffness/mass blocks, and an axisymmetric magnetic uniform-Bz patch.
+- Integral flux balance, interface work, weak/raw continuity, rank and discrete
+  L2 pairing at trace ratios 4:5, 4:8, 4:16 and 4:32.
+- Three-level manufactured-solution refinement for triangle/triangle and
+  triangle/quad pairs, including recovered multiplier-flux convergence.
+- Independent Gmsh meshes with named physical boundaries and material groups;
+  conflicting endpoint data, interior trace prescriptions, gauges, singular
+  blocks, duplicate constraints, unsupported spaces and nonidentity mapping.
+
+The maximum planar analytical nodal error is `8.69e-15`; weak-jump norm is at
+most `4.37e-15`. Measured L2 convergence orders are about `1.92-1.98`, energy
+orders `0.97-0.99`. Full-rank discrete L2 indicators are `1.257-1.320` in the
+ratio study; unscaled saddle condition numbers are `3.76e2-1.50e3`. These are
+small-case measurements, not general stability or scalability guarantees.
+
+Current support is one connected coincident straight-sided trace between two
+scalar P1/Q1 domains, with an identity stationary mapping. Open multiplier
+traces need at least two segments. Closed traces need a common canonical
+starting vertex. Multi-domain crosspoint assembly, prescribed interior trace
+values, higher-order/vector/DG/curved adapters, finite-gap/moving equations,
+phase-periodic coupling, dual-space elimination, nonlinear orchestration and
+large-scale preconditioning are not implemented. Existing nonlinear/time/circuit
+workflows remain unchanged and covered by their prior tests; this step does
+not claim their end-to-end execution across a mortar interface. Nonzero
+axisymmetric magnetic traction and near-axis mortar transmission need dedicated
+physical reference tests before use. Full-system dense conditioning is limited
+by `max_dense_dofs`; trace-sized dense diagnostics are explicitly opt-in.
+
+No physical formulation, MeshPolicy, TEAM36 material/input data or prior test
+reference was changed. No FEMM source was copied; no reference repository was
+modified. No reusable mesh fixture or new runtime dependency was introduced.

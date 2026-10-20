@@ -1,4 +1,4 @@
-# Baseline and reproducibility record through WP2 conforming interfaces
+# Baseline and reproducibility record through WP2 stationary mortar coupling
 
 ## Environment
 
@@ -241,12 +241,158 @@ material tagging. No saved mesh fixtures were added.
 
 The moving descriptor is only a contract test using two analytic circles at
 different radii and frames with angular offset/period/complex phase metadata.
-No rotor motion, nonmatching coupling, conservative transfer, multiplier solve
-or conditioning experiment is claimed. Curved mesh geometry, vector fields
-and branched interface graphs require dedicated adapters or explicit splitting.
+At this conforming checkpoint no rotor motion, nonmatching coupling,
+multiplier solve or conditioning experiment was claimed; stationary mortar
+results follow below. Curved mesh geometry, vector fields and branched
+interface graphs still require dedicated adapters or explicit splitting.
 
 The 2.87 s measurement is suite wall time, not an interface scaling or solver
 performance benchmark; the before/after timings are not controlled comparisons.
 Trace operators are sparse observations of existing DOFs. Per-case memory and
 large-mesh scaling were not measured. Production magnetic/thermal forms,
 MeshPolicy and TEAM36 inputs remain byte-for-byte unchanged by WP2.
+
+## WP2 stationary mortar validation
+
+The owner approved the mortar-Lagrange-multiplier proposal. The discrete-space
+and endpoint specification was committed before implementation (`d9a1cd9`);
+the code and 36 new tests are checkpointed in `192d6f3`. Mathematical
+assumptions, sign conventions, sources, API and scope limits are in
+[wp2-mortar.md](wp2-mortar.md).
+
+Final command on 2026-10-20 from the target repository, after restoring the
+compatible SDK and meshio under temporary `.wp2tmp`:
+
+```powershell
+$sdk = (Resolve-Path '.wp2tmp/gmsh-4.14.1-Windows64-sdk/lib').Path
+$env:PYTHONPATH = "$((Resolve-Path '.').Path);$sdk;.wp2tmp/deps"
+$env:PATH = "$sdk;$env:PATH"
+& 'C:\Users\krist\AppData\Local\Programs\Python\Python312\python.exe' -m pytest -q --junitxml=.wp2tmp/mortar-results.xml -o junit_family=xunit1
+```
+
+**79 passed, 17 warnings in 3.54 s; zero failures, errors or skips.** The full
+JUnit suite time is 3.543 s. All 43 previously accepted cases are unchanged;
+36 mortar cases are new. The warnings remain one NumPy `numpy.matlib` pending
+deprecation and 16 scikit-fem `.value` deprecations. The runtime/dependency
+versions above are unchanged. No new runtime dependency or mesh fixture was
+added. Temporary SDK/dependency/report files are not committed.
+
+### Analytical patches and conservation
+
+Sixteen planar thermal cases cover triangle/triangle, quad/quad and both
+mixed orders, amplitudes `1` and `1+2j`, and prescribed/free interface
+endpoints. Independent trace grids have 3 and 5 segments. The two conductivities
+are 2 and 5, planar depth 0.4, with piecewise-linear exact potential and
+constant flux magnitude `1/(1/2+1/5)`. The interface uses endpoint-modified P1
+multipliers and exact strong endpoint continuity. Existing production thermal
+forms are used unchanged.
+
+| Metric | Maximum measured over 16 planar cases | Test threshold |
+|---|---:|---:|
+| Nodal solution error | `8.6889e-15` | `<1e-12` |
+| Weak jump, multiplier-mass dual norm | `4.3697e-15` | `<1e-12` |
+| Raw trace-jump L2 | `4.7672e-15` | `<1e-12` |
+| Absolute integrated raw outward-flux sum | `4.1045e-15` | `<1e-12` |
+| Scaled reduced-system residual | `3.2215e-17` | `<1e-13` |
+| Absolute complex algebraic interface work | `5.7732e-15` | `<1e-12` |
+| Endpoint jump | `0` | exactly `0` |
+
+The multiplier reproduces the exact signed flux within absolute `1e-12`;
+the raw normal-flux jump L2 is checked below `1e-11`. Distributed multiplier
+flux integrals are equal/opposite by construction, and the independent raw
+gradient flux is separately checked against the analytic solution. For fixed
+endpoints, the reduced multiplier RHS is explicitly nonzero: lifting is not
+silently omitted. The residual normalization is
+`norm(K_free*x-f_free)/(norm(K_free.data)*norm(x)+norm(f_free))`.
+The weak-jump norm is `sqrt(j^H M_mu^-1 j)` for
+`j=B0*U0-B1*U1`; it is distinct from the unprojected trace-jump norm.
+
+Additional production-form validations:
+
+| Case | Measured result | Acceptance / interpretation |
+|---|---|---|
+| Axisymmetric thermal, both mixed element orders, complex amplitude `1.7-0.3j`, radial trace `[1,3]`, 4 vs 7 segments | Max nodal error `1.8691e-14`; max weak-jump norm `2.6269e-14`; max flux-integral error `6.1328e-11`; L2 pairing indicator `1.27198` | Solution/jump `<1e-11`, residual `<1e-13`; exact interface area `8*pi` relative `1e-14`; analytic flux relative `5e-12`. Existing thermal `r+1e-12` regularization is retained while interface measure is exactly `r`, accounting for the small flux difference. |
+| Complex planar harmonic magnetic, production stiffness plus `+j*omega*sigma` mass, `omega=7`, `nu=(2,5)`, `sigma=(0.3,0.8)` | Nodal error `1.0474e-15`; scaled residual `2.3534e-17` | Error `<1e-11`, residual `<1e-13`, jump/work `<1e-12`; non-Hermitian matrix is preserved. Manufactured source `j*omega*sigma*u_exact`, not a loss/power benchmark. |
+| Axisymmetric magnetic uniform Bz, different reluctivities, radial trace 4 vs 7 segments | Nodal error `8.8818e-16`; weak-jump norm `2.8847e-15` | `A_phi=0.3*(r+1e-10)` respects the current production regularization; `Bz=0.6`, `Br=0`, multiplier near zero within `1e-10`. Does not establish nonzero magnetic interface traction or near-axis behavior. |
+
+No new physical weak form or phasor average is introduced. Raw and multiplier
+flux diagnostics use the declared outward orientation. Strong endpoint
+identification can also carry equal/opposite nodal reactions; these should not
+be confused with the distributed multiplier flux alone.
+
+### Independent-mesh refinement
+
+Use the same exact manufactured field/source as the conforming study above
+on `[0,2] x [0,1]`, unit conductivity/depth, interface `x=1`. For nominal
+`h=1/n`, the left trace has n segments, right trace `3*n/2+1`, with n cells in
+the x direction per subdomain. Exact interface flux is
+`lambda=0.3*pi*sin(pi*y)`. Volume quadrature order is 5; common interface
+quadrature order is 6. Energy error is the gradient seminorm, not stored
+physical energy. The sparse direct solve has no iterative stopping tolerance.
+
+| Families | n | Field L2 error | Energy error | Multiplier-flux L2 error | Raw jump L2 | Weak jump norm |
+|---|---:|---:|---:|---:|---:|---:|
+| P1 / P1 | 4 | `6.39603e-2` | `7.39593e-1` | `2.15546e-1` | `1.85544e-2` | `5.8643e-16` |
+| P1 / P1 | 8 | `1.68872e-2` | `3.78723e-1` | `7.93128e-2` | `4.41000e-3` | `1.5925e-15` |
+| P1 / P1 | 16 | `4.29503e-3` | `1.90888e-1` | `2.76361e-2` | `1.10251e-3` | `7.4585e-15` |
+| P1 / Q1 | 4 | `5.78590e-2` | `6.92884e-1` | `1.91646e-1` | `1.93627e-2` | `7.5376e-16` |
+| P1 / Q1 | 8 | `1.52242e-2` | `3.53718e-1` | `7.51671e-2` | `4.48269e-3` | `3.6294e-15` |
+| P1 / Q1 | 16 | `3.86359e-3` | `1.78053e-1` | `2.68859e-2` | `1.10873e-3` | `4.0714e-15` |
+
+Observed field L2 orders are `1.92-1.98`, energy `0.97-0.99`, multiplier
+flux `1.35-1.52`; raw jumps decrease on every refinement. Tests require
+successive error ratios `>3.0`, `>1.7` and `>1.3`, respectively, and monotone
+raw-jump decrease. Each weak jump/work is `<1e-11` and scaled residual
+`<1e-13`. Weak matching does not assert pointwise trace equality on a finite
+nonmatching mesh; the nonzero raw jump is measured explicitly.
+
+### Rank, mesh ratio and conditioning
+
+Keep four multiplier-side segments (three modified multipliers), four
+volume cells in x and homogeneous external Dirichlet data; vary the other
+trace. After endpoint and boundary elimination all three constraints retain
+full numerical rank. The trace L2 indicator uses Cholesky-whitened constraint
+and trace/multiplier mass matrices. It is not an H1/H(-1/2) PDE inf-sup proof.
+Numbers below are measured without penalty or diagonal regularization.
+
+| Trace segments | Discrete trace L2 indicator | Trace pairing condition | Unscaled saddle condition (2-norm) |
+|---|---:|---:|---:|
+| 4 / 5 | `1.25700` | `1.10972` | `411.920` |
+| 4 / 8 | `1.28684` | `1.09898` | `375.803` |
+| 4 / 16 | `1.30908` | `1.08031` | `740.664` |
+| 4 / 32 | `1.32006` | `1.07132` | `1498.813` |
+
+Tests require full rank, indicator `>sqrt(eps)` and finite condition, without
+freezing these unscaled condition numbers as universal reference bounds.
+The reverse-order case also explicitly selects the finer 7-segment trace
+and retains six independent multipliers. Closed-loop square coupling uses
+16 periodic multipliers with no endpoint elimination and reproduces a
+constant complex solution. These checks do not guarantee stability for every
+geometry, coefficient contrast or mesh ratio.
+
+The remaining new cases verify four element pairings at common quadrature,
+separate Gmsh meshes with physical surface/boundary tags, exact linear
+transmission, and explicit rejection of shared-mesh duplicate coupling,
+geometric mismatch, overlapping normals, unsupported P2 traces, missing
+boundaries, endpoint conflicts, interior trace Dirichlet data, ungauged pure
+Neumann systems, nonidentity phase, insufficient open multiplier segments,
+invalid side IDs, duplicate constraint rows and singular physics blocks.
+
+### Performance and remaining coverage
+
+The full 3.54 s is test wall time, not a controlled performance comparison.
+Production assembly and direct solve use sparse operators. The constraint
+rank check uses row-scaled sparse Gram factorization on active trace columns;
+epsilon/dimension-scaled pivots reject numerical dependence. Explicit
+`diagnostics()` performs trace-sized dense factorizations and computes full
+reduced-system conditioning only within `max_dense_dofs` (default 512; 0 omits
+that estimate). Large-scale memory, preconditioning and throughput are not
+measured. No persistent mesh fixtures were added.
+
+Nonlinear/transient/circuit end-to-end mortar solves, near-axis or nonzero
+axisymmetric magnetic traction, higher-order/vector/DG/curved coupling,
+automatic crosspoints, moving air-gap equations and phase-periodic coupling
+are not validated by this step. The existing circuit, backward-Euler and
+reduced TEAM36 tests all still pass. Historical full-resolution TEAM36 and
+other physics coverage gaps above remain open. The benchmark energy remains
+`2.48e7 J` and material properties are untouched. WP3 has not been started.

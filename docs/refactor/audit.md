@@ -1,4 +1,4 @@
-# Source and repository audit after WP0.5
+# Source and repository audit through WP2 stationary mortar coupling
 
 ## Scope, repository state and preserved source
 
@@ -184,6 +184,10 @@ tolerance assumptions are recorded in `baseline.md`.
 
 ## WP2 conforming stage: source audit and per-file changes
 
+This section records the historical conforming checkpoint `2043478`.
+Its pending mortar decision and then-unimplemented features are superseded
+by the approved stationary-step ledger below.
+
 WP2 adds an opt-in observation layer around existing shared topology. No
 production physics, MeshPolicy implementation, benchmark data or existing
 test was edited. There are no moved or deleted tracked files. Before the
@@ -209,3 +213,43 @@ meshio 5.3.5 were restored only as temporary test dependencies under `.wp2tmp`;
 they and the raw JUnit report are not tracked. The user-provided TEAM36
 Markdown/figures directory is untouched. Reference FEMM, Gmsh and scikit-fem
 files were read only; no reference implementation was copied or vendored.
+
+## WP2 approved stationary mortar step: per-file audit
+
+The owner explicitly approved implementing the proposed mortar-Lagrange-
+multiplier method. Design checkpoint `d9a1cd9` precedes implementation;
+`192d6f3` checkpoints the source and tests. The final full suite passed
+**79 cases, 17 existing warnings, no skips/failures, in 3.54 s**. All 43
+previous tests are unchanged. The 36 new mortar cases and measured errors
+are recorded in `baseline.md`; `wp2-mortar.md` specifies equations, source
+links, API, assumptions and unsupported cases. No existing physical
+formulation, MeshPolicy, benchmark material/input or reference result was
+changed. No tracked file was deleted or renamed; common conforming helpers
+were extracted to `mesh/trace.py` and re-exported at their prior data paths.
+
+This ledger covers every created/modified file in this step (including the
+pre-implementation design document). Classification concerns maintenance role,
+not permission to remove a supported public API.
+
+| Path | Classification, precise change and motivation | Consumers / executed validation | Remaining risks |
+|---|---|---|---|
+| `scikit_femm/mesh/trace.py` | KEEP; new home for `_ordered_components`, `_trace_matrix`, `InterfaceQuadrature`, `FieldTraces`, `FluxBalance` and shared `TraceDiagnostics`, extracted from conforming code to avoid duplicate implementations | Imported by conforming and nonconforming adapters; unchanged 43-case suite passed after extraction; all 79 pass after integration | Shared helpers remain straight-sided scalar trace utilities; no vector/curved adapter |
+| `scikit_femm/mesh/conforming.py` | REDESIGN; delegates shared topology/data/integration to `trace.py`, inherits diagnostic mixin and retains prior public data imports; updates adapter docstring | Existing `mesh` exports and all 29 conforming cases remain valid, including high order and distorted quads; full suite passes | Existing eager mesh-facade dependencies remain; no added conforming constraints |
+| `scikit_femm/mesh/nonconforming.py` | KEEP; new stationary P1/Q1 independent-boundary adapter, oriented components, coincident geometry/opposite-normal checks, union-break quadrature, sparse traces and physical metric | Public `mesh` constructor consumed by mortar and 36 new tests; P1/Q1 pairings, axisymmetric measure, closed/open traces and independent physical-tagged Gmsh meshes pass | Single connected coincident component, closed canonical start, no high-order/vector/DG/curved geometry or nonidentity mapping |
+| `scikit_femm/mesh/__init__.py` | KEEP; exports `StationaryInterface` and `build_stationary_interface` without removing existing exports | New tests use the public imports; full 79-case suite passes | Existing Gmsh-dependent facade import remains |
+| `scikit_femm/coupling/mortar.py` | KEEP; new modified-open/periodic-closed multiplier spaces, B/mass blocks, endpoint prolongation, native Dirichlet lifting, sparse saddle assembly/direct solve, rank/gauge checks and residual/jump/work/conditioning diagnostics | Public coupling API consumed by 36 new cases; analytical real/complex thermal and magnetic patches, conservation, ratio 4:5 through 4:32, refinement, endpoint/rank/singular failures pass | No automatic crosspoints, interior trace prescriptions or moving equations; dense diagnostics are opt-in and not a PDE inf-sup proof; nonzero axisymmetric magnetic traction/near-axis and nonlinear/time/circuit mortar orchestration need dedicated validation |
+| `scikit_femm/coupling/__init__.py` | KEEP; lazy named mortar exports preserve eager circuit imports and avoid mesh-facade/circuit initialization cycles | New tests import mortar API here; existing circuit and coupled TEAM36 tests pass in the full run | Broad legacy circuit star exports remain; new mortar names use explicit imports |
+| `tests/test_mortar.py` | KEEP; 36 new parametrized regression cases with JUnit error/conditioning/refinement properties; no saved mesh fixtures | New cases all pass in the final 79-case run; tolerances, exact solutions, sources and metrics recorded in baseline | Small analytical/integration cases, not full-scale multiphysics or moving-band validation; Gmsh integration needs compatible API/DLL |
+| `docs/refactor/wp2-mortar.md` | KEEP; created before code, then reconciled with actual space/endpoint equations, API/migration, source review, test outcomes and limits | Reviewed against implementation and JUnit measurements; design exists in Git before source checkpoint | Documented supported scope only; sources do not establish arbitrary-mesh or nonlinear stability |
+| `docs/refactor/wp2-interfaces.md` | KEEP; retains original method comparison; records owner approval and actual stationary implementation, block-to-endpoint reduction, validated harmonic convention and remaining motion limits | Cross-checked against implemented algebra, production-form patch and full suite | Future motion/curved/crosspoint extensions remain explicitly deferred |
+| `docs/refactor/architecture.md` | REDESIGN; updates actual modules, dependency graph, public API, lazy coupling imports, trace extraction and stationary/reference-solver boundaries | Cross-checked against source imports and passing public-API consumers | Existing problem/mesh facade still broad; no implicit integration with existing time/nonlinear solver |
+| `docs/refactor/roadmap.md` | KEEP; closes approved method-selection gate and records completion of supported stationary step, 79-case evidence and remaining WP2 extensions; WP3 unstarted | Reviewed against owner instruction, local checkpoints and test coverage | Historical full-resolution physics gaps and explicit interface extensions remain open |
+| `docs/refactor/baseline.md` | KEEP; preserves previous values; appends actual command/environment, 79-case result, analytical errors, refinement/conditioning tables, tolerances and performance/coverage limits | Values transcribed from final successful JUnit properties; no reference updated to mask a failure | Test wall time is not a scaling benchmark; near-axis/motion/full TEAM36 claims remain excluded |
+| `docs/refactor/audit.md` | KEEP; updates title and adds this complete 13-file change/classification/consumer/validation/risk ledger | Checked against `git diff --name-status 2043478` and local checkpoints | External-consumer inventory remains limited to the previously accepted compatibility surface |
+
+Temporary Gmsh SDK 4.14.1, meshio 5.3.5 and raw JUnit files were restored
+under the target repository only for validation and are not tracked. The
+user-owned `examples/magnetics/TEAM/TEAM36/TEAM36_markdown_with_figures/` is
+untouched. Reference FEMM, Gmsh and scikit-fem repositories remain read-only;
+no dependency source was copied or vendored. All Git checkpoints are local;
+no remote push and no WP3 work occurred.
