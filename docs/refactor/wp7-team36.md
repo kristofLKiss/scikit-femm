@@ -1,10 +1,10 @@
-# WP7 — structured TEAM36 induction heating, 0–60 seconds
+# WP7 — structured TEAM36 induction heating, 0–70 seconds
 
 ## Authorized scope and reference
 
 Rewrite the TEAM36 scenario using the accepted geometry/material-owned
 MeshPolicy, solver diagnostics and magnetic/Joule postprocessing. Execute
-0–10 s at dt=0.2 s and 10–60 s at dt=0.5 s (151 states / 150 steps).
+0–10 s at dt=0.2 s and 10–70 s at dt=0.5 s (171 states / 170 steps).
 Use the supplied TEAM36.md and its nine original figure crops; do not infer
 new material data from the plotted conductivity curve or modify the original
 700 °C resistivity entry. Reference repositories remain read-only. Local
@@ -64,9 +64,9 @@ source-transfer conservation, thermal step balance and runtime/memory.
 Save restartable numeric checkpoints, CSV diagnostics/profiles, PNG/PDF plots
 corresponding to reference Figs. 1–9 and a Hungarian assessment. Model B/C=100
 material plots are explanatory reference laws, not additional simulated runs.
-At 60 s label the difference from reference 62.5 s explicitly. Raster curves
+Save the 62.5 s profile for direct time-aligned comparison. Raster curves
 are not exact numerical reference data. The published 2.48e7 J energy has no
-unambiguously supplied integration interval; do not equate it with E(60 s).
+unambiguously supplied integration interval; do not equate it with E(70 s).
 
 ## Read-only APIs consulted
 

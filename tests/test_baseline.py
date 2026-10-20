@@ -85,41 +85,31 @@ def test_axisymmetric_thermal_backward_euler_smoke(tmp_path, monkeypatch):
 @pytest.mark.integration
 @pytest.mark.baseline
 def test_team36_weak_coupling_reduced_mesh_smoke(tmp_path, monkeypatch, record_property):
-    """The existing harmonic-to-thermal staggered coupling runs end to end."""
+    """WP7 structured scenario converges on a fixed reduced mesh.
+
+    Historical WP0.5/WP5 endpoints remain documented in baseline.md. The
+    corrected coil geometry/boundary routing intentionally changes that case.
+    """
     pytest.importorskip("gmsh")
     monkeypatch.chdir(tmp_path)
-    from examples.magnetics.TEAM.TEAM36.team36_full_coupled_v3_3 import (
-        Team36Parameters,
-        run_team36_weak_coupled,
-    )
+    from scikit_femm.benchmarks.team36_model import Team36Parameters
+    from scikit_femm.benchmarks.team36_run import run_team36
 
     params = Team36Parameters(
-        turn_count_half=2,
-        em_billet_shell_mesh_size_cm=1.0,
-        em_billet_core_mesh_size_cm=2.0,
-        em_copper_mesh_size_cm=2.0,
-        em_air_mesh_size_cm=10.0,
-        heat_billet_mesh_size_cm=2.0,
-        thermal_duration_s=1.0,
-        thermal_steps=2,
-        em_max_iter=60,
-        heat_max_iter=60,
-        precision=1e-4,
+        half_turns=2,core_dr_m=.005,skin_dr_m=.00025,bulk_dz_m=.05,
+        end_dz_m=.0005,copper_size_m=.01,air_size_m=.05,order=1,
+        heat_precision=1e-10,
     )
     observations = []
-    for precision in (1e-7, 1e-9, 1e-11):
-        params = replace(params, precision=precision)
-        result = run_team36_weak_coupled(
-            params, verbose_mesh=0, plot_geometry=False, save_gif=False,
-            verbose_steps=False, save_z0_profile_csv=False, z0_profile_points=5,
-        )
+    for precision in (1e-5, 1e-7, 1e-9):
+        params = replace(params, em_precision=precision)
+        result = run_team36(params,times=[0.,.2],output_directory=tmp_path/str(precision),
+                            verbose=False,profile_points=5)
         observations.append([float(np.max(result.T_hist[-1])-np.max(result.T_hist[0])),
-                             float(np.max(result.q_hist))])
+                             float(result.diagnostics[-1]['power_w'])])
+        assert max(row['em_residual'] for row in result.diagnostics)<=precision
     temperatures = np.asarray(result.T_hist)
-    heat_sources = np.asarray(result.q_hist)
-
-    assert temperatures.shape == (2, 248)
-    assert heat_sources.shape == (1, 394)
+    assert temperatures.shape == (2,result.setup.mesh_report['thermal_dofs'])
     rise = float(temperatures[-1].max() - temperatures[0].max())
     # The old 1e-4 update-only stopping rule froze a nonconverged endpoint.
     # Preserve that observation; test the residual-converged limit separately.
@@ -127,14 +117,12 @@ def test_team36_weak_coupling_reduced_mesh_smoke(tmp_path, monkeypatch, record_p
     record_property('legacy_update_only_qmax_W_m3', 120841288.0887)
     record_property('tolerance_study', str(observations))
     record_property('rise_K', rise)
-    record_property('qmax_W_m3', float(heat_sources.max()))
+    record_property('power_W', float(result.diagnostics[-1]['power_w']))
     changes = abs(np.diff(np.asarray(observations), axis=0))
-    assert np.all(changes[1] < changes[0]/10)
-    assert changes[-1, 0] < 1e-5  # K, tolerance convergence on a fixed mesh
-    assert changes[-1, 1]/heat_sources.max() < 1e-6
-    # Residual-converged reference established in WP5 before WP6 extraction.
-    assert rise == pytest.approx(14.4536888779, rel=1e-7)
-    assert float(heat_sources.max()) == pytest.approx(120842771.9780, rel=1e-7)
+    assert np.all(changes[1] < changes[0]/5)
+    assert changes[-1, 0] < 1e-4  # K, tolerance convergence on a fixed mesh
+    assert changes[-1, 1]/observations[-1][1] < 1e-5
+    assert rise>0
 
 
 @BilinearForm

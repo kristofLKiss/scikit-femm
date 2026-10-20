@@ -1,13 +1,14 @@
 """Gmsh CAD construction from canonical FEMM-style geometry."""
 
 import gmsh
+from math import isfinite
 
 from ..geometry.entities import skfem_arc, skfem_blocklabel, skfem_node, skfem_segment
 from ..geometry.primitives import CircleArc, Geometry, Line, Node
 
 
 class GmshGeometryMixin:
-    def create_gmsh_geometry(self, geometry: Geometry):
+    def create_gmsh_geometry(self, geometry: Geometry, *, enclosing_bounds=None):
         """Assembles geometry using gmsh.
 
         Building patterns can be:
@@ -15,7 +16,18 @@ class GmshGeometryMixin:
             - line segments
             - circle_arcs.
 
+        ``enclosing_bounds=(xmin, ymin, xmax, ymax)`` optionally supplies an
+        exact rectangular domain in model length units. This avoids using
+        tolerance-expanded OCC bounding boxes for a known rectangular domain.
+        The default retains the historical automatic bounding box behavior.
         """
+        self._enclosing_bounds = None
+        if enclosing_bounds is not None:
+            bounds = tuple(float(value)*self.unit for value in enclosing_bounds)
+            if (len(bounds) != 4 or not all(isfinite(value) for value in bounds)
+                    or bounds[2] <= bounds[0] or bounds[3] <= bounds[1]):
+                raise ValueError('enclosing_bounds must be a finite, positive-area rectangle.')
+            self._enclosing_bounds = bounds
         if gmsh.is_initialized(): #close previous session if it were still running
             gmsh.finalize()
 
@@ -46,6 +58,8 @@ class GmshGeometryMixin:
                 ymin = min(ymin, bymin);
                 xmax = max(xmax, bxmax);
                 ymax = max(ymax, bymax);
+            if self._enclosing_bounds is not None:
+                xmin, ymin, xmax, ymax = self._enclosing_bounds
             surf = gmsh.model.occ.addRectangle(xmin,ymin,0,xmax-xmin,ymax-ymin,-1,0)
             gmsh.model.occ.synchronize()
             outDimTags, outDimTagsMap =gmsh.model.occ.fragment([(2,surf)],edges,-1,True,True)
