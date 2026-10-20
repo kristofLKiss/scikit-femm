@@ -2,6 +2,10 @@
 
 ## Environment
 
+WP4 stationary electrostatics is in progress. Pre-implementation source is
+`57eb0be`; the design/validation plan is in `wp4-electrostatics.md`. Numerical
+results will be appended after running the accepted suite and new cases.
+
 WP3 pre-change rerun on the same host: 79 passed, zero failures/errors/skips,
 JUnit wall time 8.726 s. Compatible SDK and meshio were restored under target
 `.wp3tmp`; production code is unchanged at this checkpoint. The WP3 design and

@@ -10,7 +10,10 @@ mortar. Scope and measured acceptance evidence are in `wp2-mortar.md` and
 `baseline.md`. The owner authorized WP3 next; it is implemented and validated
 on `work/wp3-postprocessing`, ready for acceptance (126 passing tests). Design,
 migration, equations and limits are in `wp3-postprocessing.md`. WP4 is not started
-and requires separate authorization.
+and requires separate authorization. The owner has now authorized the WP4
+stationary electrostatics milestone (base problem, materials/models and post).
+It is in progress on `work/wp4-electrostatics`; EQS frequency/time behavior is
+deferred to a separate WP4 step. See `wp4-electrostatics.md`. WP5 is not started.
 
 | WP | Scope | Acceptance criteria / evidence |
 |---|---|---|

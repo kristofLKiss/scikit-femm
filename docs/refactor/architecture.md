@@ -1,5 +1,10 @@
 # Package architecture through WP3 postprocessing
 
+WP4 stationary electrostatics is now authorized and in progress. Its planned
+modules, weak form, signs and acceptance tests are specified before code in
+`wp4-electrostatics.md`. The historical WP3 architecture below is retained
+until the WP4 validation record is reconciled.
+
 WP3 is implemented and validated (126 passing cases). The split and physical
 conventions were specified before implementation in
 [wp3-postprocessing.md](wp3-postprocessing.md): `post/base.py`, `fields.py`,
