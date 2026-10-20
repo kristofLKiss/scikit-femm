@@ -12,6 +12,13 @@ from .team36 import (TEAM36_H_TABLE,TEAM36_MU20_TABLE,TEAM36_LAMBDA_T_C,
 from .team36_model import Team36Parameters,build_team36
 
 
+def reference_mu20(field_strength):
+    """Runtime first-positive low-field policy, without modifying input tables."""
+    from ..physics.magnetic import Team36TemperatureMagneticModel
+    model=Team36TemperatureMagneticModel(TEAM36_H_TABLE,TEAM36_MU20_TABLE)
+    return np.interp(field_strength,model.H_table,model.mu20_table)
+
+
 def load_result(directory):
     """Rebuild deterministic geometry for plotting a completed numeric checkpoint."""
     from .team36_run import Team36Result,_fingerprint
@@ -75,8 +82,7 @@ def create_plots(result):
     save(fig,'fig02_materials')
 
     hs=np.linspace(0,8000,90); ts=np.linspace(20,850,100)
-    mu20=np.interp(hs,TEAM36_H_TABLE,TEAM36_MU20_TABLE)
-    mu20[0]=TEAM36_MU20_TABLE[1]  # documented first_positive runtime policy
+    mu20=reference_mu20(hs)
     hh,tt=np.meshgrid(hs,ts)
     fig=plt.figure(figsize=(12,5))
     for i,c in enumerate((20.,100.)):
@@ -163,6 +169,8 @@ def create_plots(result):
     axes[1].set(xlabel='t [s]',ylabel='Relative error'); axes[1].legend()
     save(fig,'energy_residuals')
     (destination/'manifest.json').write_text(json.dumps(files,indent=2),encoding='utf-8')
+    from .team36_assessment import assess_run
+    assess_run(result)
     return files
 
 

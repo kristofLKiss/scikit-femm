@@ -26,6 +26,9 @@ def solve_harmonic_anderson(solver, *, memory=10):
     solver.linear_solve_count = 0
     evaluations, iterations = 0, 0
     seed = solver.initial_vector().astype(complex)
+    fixed=solver.D
+    if fixed is not None:
+        seed[fixed]=0 if solver.x is None else solver.x[fixed]
     accepted = seed.copy()
 
     def fixed_point(y):

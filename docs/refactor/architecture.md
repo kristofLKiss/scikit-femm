@@ -459,3 +459,45 @@ for FE reconstruction/metrics. EQS materials/boundaries/forms remain owned by
 `physics/electrostatic/`; `post/eqs.py` supplies E/D/J, losses and power/charge
 balance. The generic magnetic/thermal Solver has no EQS-specific branch.
 See `wp4-eqs.md` for equations, interfaces and polarization-state restrictions.
+
+## WP7: structured TEAM36 execution
+
+```text
+examples/.../team36_full_coupled_v3_3.py -> benchmarks.team36_run (CLI)
+benchmarks.team36_model -> geometry + material-owned MeshPolicy + Gmsh
+                       -> magnetic/thermal problems + exact mesh restriction
+benchmarks.team36_run   -> team36_solver -> existing Solver assembly/residual
+                       -> solvers.recycling + solvers.assembly (opt-in caches)
+                       -> post.losses -> parent-cell conservative thermal load
+                       -> thermal Solver backward Euler
+benchmarks.team36_plots -> saved states + post/scalar reconstruction
+                       -> team36_assessment (energy/enthalpy accounting)
+benchmarks.team36_study -> independent mesh/time sensitivity problems
+```
+
+The material base class and MeshPolicy ownership are unchanged. The four billet
+patches contain identical physical steel with different spatial mesh settings.
+Gmsh physical groups identify cells after fragmentation; thermal cells retain
+their exact EM parents. Conforming interfaces share DOFs and require no mortar
+constraints. The fixed mesh supports a moving material transition without
+geometric motion or remeshing.
+
+Public scenario API: `Team36Parameters`, `build_team36`, `requested_times`,
+`run_team36`, `Team36Result`, `create_plots`, `load_result`. Results include
+strict restart metadata, a deterministic mesh fingerprint, accepted states,
+solver/conservation diagnostics and time-aligned radial profiles. No simulation
+runs on import. Optional plotting stays outside the solve dependency path.
+
+`RecycledLUSolver` is a generic callable for the existing linear-solver hook.
+It solves the current matrix using GMRES and a previous LU preconditioner,
+with residual checks and fresh direct recovery. Explicit invalidation is
+required after any mesh/DOF change. `CellCoefficientForm` preintegrates the
+unchanged element integrals for linear scalar cell coefficients. Both caches
+belong to one setup and do not change weak forms or material-state semantics.
+Unsupported assembly shapes fall back to the supplied original form.
+
+`team36_solver` accelerates only this memoryless scenario's Picard map with
+Anderson mixing and preserves the original nonlinear residual gate, with
+Picard recovery. No physics-dependent branch was added to generic Solver.
+The batched magnetic law is checked against the preserved scalar oracle.
+See `wp7-team36.md` for conventions, limitations and measured validation.

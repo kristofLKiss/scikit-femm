@@ -12,6 +12,7 @@ from ..core import Boundary, LengthUnit
 from ..geometry import Geometry, Line, Node
 from ..materials import ConstantMeshPolicy, StructuredMeshPolicy
 from ..mesh import build_conforming_interface, InterfaceMetric
+from ..solvers.assembly import CellCoefficientForm
 from ..physics.magnetic import MagneticProblem, MagneticMaterial, LinearIsotropicModel, MagneticDirichletModel, Team36TemperatureMagneticModel
 from ..physics.thermal import HeatProblem, HeatMaterial, HeatFluxModel, HeatConvectionModel, HeatRadiationModel, TemperatureDependentThermalModel
 from .team36 import (TEAM36_H_TABLE, TEAM36_MU20_TABLE, TEAM36_LAMBDA_T_C,
@@ -19,6 +20,36 @@ from .team36 import (TEAM36_H_TABLE, TEAM36_MU20_TABLE, TEAM36_LAMBDA_T_C,
 
 MU0 = 4*np.pi*1e-7
 BILLET_NAMES = ('billet_core', 'billet_skin', 'billet_end_core', 'billet_end_skin')
+
+
+class Team36BatchedMagneticModel(Team36TemperatureMagneticModel):
+    """Same Model A interpolation, evaluated in batches for nonuniform T.
+
+    The parent implementation remains the scalar oracle. This changes neither
+    table entries, uniform-temperature shortcut, extrapolation nor field norms.
+    """
+
+    def reluctivity(self, *, n_elements, state=None, **fields):
+        if 'Bmag' not in fields or 'T' not in fields:
+            return super().reluctivity(n_elements=n_elements,state=state,**fields)
+        b=self._as_element_array('Bmag',fields['Bmag'],n_elements)
+        t=self._as_element_array('T',fields['T'],n_elements)
+        ft=self.f_temperature(t)
+        if np.allclose(ft,ft[0]):
+            return super().reluctivity(n_elements=n_elements,state=state,**fields)
+        safe=np.maximum(abs(b),self.eps_B)
+        mu=1+ft[:,None]*self.mu20_table
+        table=MU0*mu*self.H_table
+        if np.any(np.diff(table,axis=1)<=0):
+            raise ValueError('B_table is not strictly increasing. The transformed TEAM36 magnetic table cannot be inverted safely.')
+        right=np.clip(np.sum(safe[:,None]>table,axis=1),1,len(self.H_table)-1)
+        rows=np.arange(n_elements)
+        left=right-1
+        slope=(self.H_table[right]-self.H_table[left])/(table[rows,right]-table[rows,left])
+        h=self.H_table[left]+slope*(safe-table[rows,left])
+        outside=safe>table[:,-1]
+        h[outside]=safe[outside]/(MU0*mu[outside,-1])
+        return h/safe
 
 
 @dataclass(frozen=True)
@@ -173,7 +204,7 @@ def build_team36(params=None, *, output_directory='.', verbose=0):
         for line in (far[1], far[2], far[3]):
             em.set_boundary_definition_segment(line.selection_point(), a0)
         for name, bounds in p.patches.items():
-            mat = MagneticMaterial(material_name=name, constitutive_model=Team36TemperatureMagneticModel(
+            mat = MagneticMaterial(material_name=name, constitutive_model=Team36BatchedMagneticModel(
                 TEAM36_H_TABLE, TEAM36_MU20_TABLE, temperature_unit='K', Tc=p.curie_c, C=p.model_c),
                 Sigma=float(steel_sigma_from_temperature_k(p.initial_temperature_c+273.15)),
                 mesh_size=p.bulk_dz_m, mesh_policy=mesh_policy(p,bounds))
@@ -192,6 +223,8 @@ def build_team36(params=None, *, output_directory='.', verbose=0):
             em.define_block_label(point, air)
         em.fields['T'] = p.initial_temperature_c+273.15
         em.create_skfem_mesh(verbose=verbose)
+        em.stiffness=CellCoefficientForm(em.stiffness,'nu')
+        em.mass=CellCoefficientForm(em.mass,'sigma')
     finally:
         if gmsh.isInitialized():
             gmsh.finalize()
@@ -214,6 +247,8 @@ def build_team36(params=None, *, output_directory='.', verbose=0):
     heat = HeatProblem(skmesh=thermal_mesh, elemtype=em.elemtype, materials=materials,
         boundaries=boundaries, geomtype='axi', precision=p.heat_precision)
     heat.fields['T'] = p.initial_temperature_c+273.15
+    heat.stiffness=CellCoefficientForm(heat.stiffness,'k')
+    heat.mass=CellCoefficientForm(heat.mass,'rho_cp')
     basis = Basis(em.skmesh, em.elemtype)
     interfaces = [build_conforming_interface(basis,a,b,metric=InterfaceMetric('axisymmetric')) for a,b in
         [('billet_core','billet_skin'), ('billet_end_core','billet_end_skin'),

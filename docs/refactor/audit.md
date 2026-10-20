@@ -425,3 +425,26 @@ public entry points are EQSProblem, EQSMaterial, LinearEQSModel, DebyeEQSModel,
 EQSNeumannModel, EQSFloatingConductorModel, EQSRobinModel and EQSPostprocessor.
 No legacy file was removed in this phase; the entire suite passed 263 tests
 before the final example test.
+
+## WP7 audit supplement — structured TEAM36
+
+| Source | Classification | Purpose and supported consumers | Evidence / risk |
+|---|---|---|---|
+| `examples/magnetics/TEAM/TEAM36/team36_full_coupled_v3_3.py` | REDESIGN | Existing executable entry delegates to package CLI. | Sole supported tested scenario consumer migrated; retired implementation recoverable at `814cc52`. Internal script helpers are replaced by explicit package API. |
+| `benchmarks/team36_model.py` | KEEP (new) | SI parameters, geometry, material-owned mesh policies, thermal parent mesh and batch material adapter; used by run/study/tests. | Geometry/tag/conforming-DOF, surface-loss and original-law oracle tests. Original physical tables retained. |
+| `benchmarks/team36_run.py` | KEEP (new) | Fixed-mesh staggered EM–thermal orchestration, conservative source transfer, accepted-state restart and diagnostics; used by CLI/tests/plots/study. | Short coupled/restart/lock tests and requested long run; long run still in progress. |
+| `benchmarks/team36_solver.py` | KEEP (new) | Scenario-only Anderson acceleration of existing Picard map; used by run. | Same-root comparison and Dirichlet-seed test; explicitly rejects history laws. |
+| `benchmarks/team36_plots.py` | KEEP (new) | Optional reference-figure counterparts and saved-run reconstruction. | Automated PNG/PDF export and mesh-fingerprint validation; long-run physical evaluation remains pending. |
+| `benchmarks/team36_assessment.py` | KEEP (new) | cp primitive, discrete/physical energy accounting, profile fronts, Hungarian results; called by plots/tests. | Original-table integral/derivative test and short export; no claim of reference agreement. |
+| `benchmarks/team36_study.py` | KEEP (new) | Independent frozen-mesh and short-time refinement studies. | Four cold meshes, four time steps and complex P2 interpolation; hot-front study pending. |
+| `solvers/recycling.py` | KEEP (new) | Checked GMRES with last LU preconditioning/direct recovery; explicit Solver callable. | Real/complex/change/refresh/singularity tests; invalidate after mesh or DOF changes. |
+| `solvers/assembly.py` | KEEP (new) | Opt-in cache of existing scalar-P0 element integrals. | Native assembly matrix/load comparisons for P1/P2/Q1/Q2 and metrics; in-place mesh edits require invalidation. |
+| `mesh/gmsh_geometry.py` | KEEP / REDESIGN additive option | Explicit exact outer rectangle avoids OCC bounding-box tolerance tilting structured corners. | Invalid bounds rejected before Gmsh initialization; default old path preserved by full regression. |
+| `tests/test_baseline.py` | KEEP / migrated consumer | New short SI TEAM36 tolerance study, historical old observations retained. | Full suite passes; new geometry/surface scenario is distinguished from old numerical case. |
+| `tests/test_team36.py` | KEEP (new) | Analytical, geometry, material, mesh, solver, transfer, restart and plotting regressions. | Latest full suite 321 passed, including cp primitive and low-field illustration policy. |
+
+Paths in the table are relative to `scikit_femm/`, except examples/tests.
+No other magnetic/thermal physical source, original material table, MeshPolicy
+contract or mortar equation changed. No standalone source file was deleted or
+moved. Detailed per-file modifications, validation and remaining risks for
+source, metadata and documentation are in `wp7-report.hu.md`.

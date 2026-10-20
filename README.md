@@ -101,3 +101,26 @@ Numerical limitations and unvalidated cases remain in the baseline record.
 Original source is recoverable in Git history at `fd54099`. See the
 [WP6 migration and packaging record](docs/refactor/wp6-packaging.md) and the
 [Hungarian per-file report](docs/refactor/wp5-wp4-wp6-report.hu.md).
+
+## Structured TEAM36 benchmark (WP7)
+
+```powershell
+python -m scikit_femm.benchmarks.team36_run --end 70 --output results/wp7-team36-70s --plots
+# Resume with the identical mesh, parameters and time grid:
+python -m scikit_femm.benchmarks.team36_run --end 70 --output results/wp7-team36-70s --resume --plots
+```
+
+The existing `examples/magnetics/TEAM/TEAM36/team36_full_coupled_v3_3.py`
+entry point delegates to this CLI. `Team36Parameters` and `build_team36` in
+`scikit_femm.benchmarks.team36_model` construct the SI model. The default grid
+has 171 states: dt=0.2 s through 10 s, then dt=0.5 s through 70 s. Model A,
+C=20 degrees Celsius uses RMS phasors and unchanged benchmark material tables.
+Material-owned policies create four conforming structured billet regions,
+with radial refinement and coarser axial spacing. The mesh stays fixed.
+Exact parent-cell identities conserve transferred Joule power.
+
+Restart checkpoints, diagnostics, time-aligned reference profiles and PNG/PDF
+counterparts of reference Figs. 1–9 are saved under the ignored `results/`
+directory. Model B and C=100 material illustrations are labeled separately
+from the single simulated Model A, C=20 transient. See the
+[WP7 equations, validation and limitations](docs/refactor/wp7-team36.md).

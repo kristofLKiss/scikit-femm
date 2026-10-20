@@ -5,10 +5,12 @@ are RMS, exp(+j omega t). Heat uses the preceding state's Joule source.
 """
 
 from dataclasses import asdict, dataclass
+from contextlib import contextmanager
 import argparse
 import csv
 import hashlib
 import json
+import os
 from pathlib import Path
 from time import perf_counter
 
@@ -52,7 +54,7 @@ def transfer_joule_source(setup, report):
     return error
 
 
-def solve_magnetic_state(setup, temperature, previous=None):
+def solve_magnetic_state(setup, temperature, previous=None, *, linear_solver=None):
     em, p = setup.em, setup.params
     temperatures = np.full(em.skmesh.nelements, p.initial_temperature_c+273.15)
     temperatures[setup.em_cells] = setup.heat.compute_T_elem(temperature)
@@ -61,7 +63,7 @@ def solve_magnetic_state(setup, temperature, previous=None):
         em.materials[name].Sigma = steel_sigma_from_temperature_k(
             temperatures[em.skmesh.subdomains[name]])
     solver = Solver(em, initial_solution=previous, max_iter=p.max_iter,
-        relaxation=.1, adaptive_relaxation=False)
+        relaxation=.1, adaptive_relaxation=False,linear_solver=linear_solver)
     if p.em_method=='anderson':
         from .team36_solver import solve_harmonic_anderson
         return solve_harmonic_anderson(solver)
@@ -118,7 +120,42 @@ def _fingerprint(setup):
     return digest.hexdigest()
 
 
+@contextmanager
+def _output_lock(directory):
+    """OS-released single-writer lock, including after an interrupted process."""
+    directory=Path(directory)
+    directory.mkdir(parents=True,exist_ok=True)
+    with (directory/'.run.lock').open('a+b') as stream:
+        if stream.tell()==0:
+            stream.write(b'0'); stream.flush()
+        stream.seek(0)
+        try:
+            if os.name=='nt':
+                import msvcrt
+                msvcrt.locking(stream.fileno(),msvcrt.LK_NBLCK,1)
+            else:
+                import fcntl
+                fcntl.flock(stream.fileno(),fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except OSError as error:
+            raise FileExistsError(f'Another TEAM36 writer is using {directory}.') from error
+        try:
+            yield
+        finally:
+            stream.seek(0)
+            if os.name=='nt':
+                msvcrt.locking(stream.fileno(),msvcrt.LK_UNLCK,1)
+            else:
+                fcntl.flock(stream.fileno(),fcntl.LOCK_UN)
+
+
 def run_team36(params=None, *, times=None, output_directory='results/wp7-team36-70s',
+               resume=False, verbose=True, profile_points=601):
+    with _output_lock(output_directory):
+        return _run_team36(params,times=times,output_directory=output_directory,
+                          resume=resume,verbose=verbose,profile_points=profile_points)
+
+
+def _run_team36(params=None, *, times=None, output_directory='results/wp7-team36-70s',
                resume=False, verbose=True, profile_points=601):
     """Run/continue the requested schedule; failure leaves the last accepted checkpoint."""
     p = params or Team36Parameters()
@@ -135,7 +172,8 @@ def run_team36(params=None, *, times=None, output_directory='results/wp7-team36-
     fingerprint = _fingerprint(setup)
     metadata = dict(parameters=asdict(p),times=times.tolist(),mesh=setup.mesh_report,
                     mesh_sha256=fingerprint,phasors='RMS exp(+j omega t)',integrals='full billet')
-    first, diagnostics, previous = 0, [], None
+    first, diagnostics, previous, older = 0, [], None, None
+    elapsed_prior=0.
     history = np.full((len(times),setup.mesh_report['thermal_dofs']),np.nan)
     history[0] = p.initial_temperature_c+273.15
     energy, balance = 0., dict(storage_w=0.,boundary_loss_w=0.,source_w=0.,balance_relative=0.,
@@ -148,12 +186,17 @@ def run_team36(params=None, *, times=None, output_directory='results/wp7-team36-
             first = int(saved['step'])
             history[:first+1] = saved['temperature']
             previous = saved['field']
+            older = saved['field_previous'] if 'field_previous' in saved else None
             diagnostics = json.loads(str(saved['diagnostics']))
             energy = float(saved['energy_j'])
             balance = json.loads(str(saved['balance']))
+            elapsed_prior=float(saved['elapsed_s']) if 'elapsed_s' in saved else json.loads(
+                (destination/'progress.json').read_text(encoding='utf-8'))['elapsed_s']
     _write_json(destination/'metadata.json',metadata)
+    from ..solvers.recycling import RecycledLUSolver
+    em_linear,heat_linear=RecycledLUSolver(),RecycledLUSolver()
     heat_solver = Solver(setup.heat,times=times,initial_solution=history[first],
-        max_iter=p.max_iter, relaxation=.7,adaptive_relaxation=True)
+        max_iter=p.max_iter, relaxation=.7,adaptive_relaxation=True,linear_solver=heat_linear)
     losses = JouleLossEvaluator(setup.em,materials=BILLET_NAMES,
         categories={name:'iron_eddy' for name in BILLET_NAMES})
     probe = ScalarFieldEvaluator(Basis(setup.heat.skmesh,setup.heat.elemtype),geomtype='axi')
@@ -161,7 +204,10 @@ def run_team36(params=None, *, times=None, output_directory='results/wp7-team36-
     _,operators = probe.point_operators(probes)
     for k in range(first,len(times)):
         step_started = perf_counter()
-        field,em_report = solve_magnetic_state(setup,history[k],previous)
+        seed=previous
+        if k>=2 and older is not None and not (resume and k==first):
+            seed=previous+(times[k]-times[k-1])/(times[k-1]-times[k-2])*(previous-older)
+        field,em_report = solve_magnetic_state(setup,history[k],seed,linear_solver=em_linear)
         loss = losses.evaluate(field,convention='rms')
         transfer_error = transfer_joule_source(setup,loss)
         probe_t = operators[0] @ history[k]-273.15
@@ -173,6 +219,10 @@ def run_team36(params=None, *, times=None, output_directory='results/wp7-team36-
             em_seconds=em_report['seconds'],em_method=em_report['method'],
             em_assemblies=em_report['assemblies'],transfer_relative=transfer_error,interface_jump_l2=jump,
             **balance)
+        if resume and k==first and k<len(diagnostics):
+            for key,value in diagnostics[k].items():
+                if key.startswith('em_'):
+                    row[key]=value
         diagnostics = [item for item in diagnostics if item['step']<k]+[row]
         with (destination/'diagnostics.csv').open('w',newline='',encoding='utf-8') as stream:
             writer = csv.DictWriter(stream,fieldnames=list(row))
@@ -182,16 +232,21 @@ def run_team36(params=None, *, times=None, output_directory='results/wp7-team36-
             np.savetxt(destination/f'profile_{times[k]:05.1f}s.csv',np.column_stack(list(profile.values())),
                 delimiter=',',header=','.join(profile),comments='')
             np.savez_compressed(destination/f'fields_{times[k]:05.1f}s.npz',temperature=history[k],field=field)
-        previous = field
+        if resume and k==first:
+            previous=field
+        else:
+            older,previous = previous,field
         # Save only accepted states; restart repeats their EM solve deterministically.
         temporary = destination/'checkpoint.tmp.npz'
         np.savez_compressed(temporary,metadata=json.dumps(metadata,sort_keys=True),step=k,
             temperature=history[:k+1],field=field,diagnostics=json.dumps(diagnostics),
-            energy_j=energy,balance=json.dumps(balance))
+            energy_j=energy,balance=json.dumps(balance),
+            field_previous=older if older is not None else field,
+            elapsed_s=elapsed_prior+perf_counter()-started)
         temporary.replace(checkpoint)
         _write_json(destination/'progress.json',dict(step=k,time_s=float(times[k]),
             completed=k==len(times)-1,power_w=row['power_w'],center_c=row['center_c'],
-            surface_c=row['surface_c'],elapsed_s=perf_counter()-started))
+            surface_c=row['surface_c'],elapsed_s=elapsed_prior+perf_counter()-started))
         if verbose:
             print(f"{k:3d}/{len(times)-1}: t={times[k]:5.1f} s, P={row['power_w']/1000:8.3f} kW, "
                   f"Taxis={row['center_c']:7.2f} C, Ts={row['surface_c']:7.2f} C, "
@@ -210,11 +265,13 @@ def run_team36(params=None, *, times=None, output_directory='results/wp7-team36-
     np.savez_compressed(destination/'history.npz',times=times,temperature=history,field_last=previous,
         mesh_p=setup.heat.skmesh.p,mesh_t=setup.heat.skmesh.t)
     _write_json(destination/'run_summary.json',dict(completed=True,states=len(times),steps=len(times)-1,
-        end_time_s=float(times[-1]),elapsed_s=perf_counter()-started,energy_j=energy,
+        end_time_s=float(times[-1]),elapsed_s=elapsed_prior+perf_counter()-started,energy_j=energy,
         final_center_c=diagnostics[-1]['center_c'],final_surface_c=diagnostics[-1]['surface_c'],
         max_transfer_relative=max(row['transfer_relative'] for row in diagnostics),
         max_balance_relative=max(row['balance_relative'] for row in diagnostics),
-        max_em_residual=max(row['em_residual'] for row in diagnostics)))
+        max_em_residual=max(row['em_residual'] for row in diagnostics),
+        linear_solvers=dict(em=dict(factorizations=em_linear.factorizations,krylov_iterations=em_linear.krylov_iterations),
+                            heat=dict(factorizations=heat_linear.factorizations,krylov_iterations=heat_linear.krylov_iterations))))
     return Team36Result(setup,times,history,previous,diagnostics,destination)
 
 

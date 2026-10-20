@@ -80,3 +80,92 @@ unambiguously supplied integration interval; do not equate it with E(70 s).
   the paper's dimensionally suspect printed magnetic equations.
 
 Implementation, executed run ledger and per-file changes follow below.
+
+## Nonlinear and linear solve strategy
+
+The full run uses EM precision 1e-6, thermal precision 1e-8, maximum 300
+nonlinear iterations. The reported residual is Solver's maximum row backward
+error, not a mesh error estimator or a dimensional residual norm. Small-mesh
+1e-9 tolerance tests are distinct from the requested full transient.
+
+Undamped/0.3 Picard failed on the structured pilot. Fixed 0.1 Picard converged
+and remains the recovery route. SciPy's public Anderson mixing accelerates the
+same assembled Picard map using real blocks of complex A; only the original
+nonlinear residual permits acceptance. It does not introduce a new weak form,
+constitutive tangent, phasor convention or history commit. See
+[SciPy 1.16.2 Anderson API](https://docs.scipy.org/doc/scipy-1.16.2/reference/generated/scipy.optimize.anderson.html).
+The 1e-9 small-mesh comparison checks Anderson against the converged Picard root.
+
+TEAM36BatchedMagneticModel inherits the unchanged Model A and evaluates the
+same piecewise linear inverse table in batches at nonuniform temperatures.
+The original scalar implementation is retained as the independent oracle;
+random/Curie/high-field/uniform cases verify agreement within floating point
+roundoff. The inherited allclose shortcut, table policy and extrapolation are
+preserved, including their existing limitations.
+
+Direct LU of the full 54,843-DOF complex matrix costs about 2.3 s per solve.
+Alternative fill orderings were measured, with no speed improvement, and were
+not adopted. RecycledLUSolver uses the already supported GMRES method with the
+last LU as a preconditioner; it always solves the current matrix and refreshes
+the factor on stagnation/failure. The linear residual is checked and the outer
+nonlinear residual remains mandatory. Every new problem/mesh starts with a new
+cache. Equal-size remeshing/DOF reordering requires invalidate(); no transfer of
+an LU between meshes is attempted. The owner explicitly reserves adaptive
+remeshing for the next work package.
+
+After the first two states a linear time extrapolation of the preceding two A
+solutions supplies an initial guess only. The accepted solution, lagged thermal
+source and BE integration remain governed by the same equations and tolerances.
+Checkpoints store both fields to reproduce that initialization after restart.
+Historical checkpoints without the older field start from their accepted field.
+
+CellCoefficientForm optionally preintegrates the existing scalar P0-coefficient
+forms on the fixed mesh. It calls public scikit-fem 11 Form.coo_data and
+COOData.tolocal/fromlocal/tocsr; the read-only reference checkout calls this
+newer API elemental, which is not available in the installed version. Unit
+coefficient element matrices are multiplied by the current cell coefficient.
+Quadrature, element order, axis regularization and weak-form functions are
+unchanged. The wrapper is selected explicitly for TEAM36 nu, sigma, k and
+rho*cp; unsupported shapes use the original assembly. Tests compare matrices
+and loads with ordinary assembly to roundoff (2e-14 norm bound), including
+P1/P2/Q1/Q2, planar/axisymmetric metrics, variable coefficients and new meshes.
+No magnetic or thermal production problem/form source was changed for this.
+Reusing Basis objects alone was measured and discarded without a speed gain.
+
+The output directory has an OS-backed exclusive writer lock, released when a
+process exits, including interruption. A checkpoint collision during an early
+restart exposed the need for it. CRC, finite-state/history dimensions and step
+consistency were checked before resuming at 1.2 s; no corrupt checkpoint was
+accepted. Later restarts first stop the old execution session, verify its exit
+and validate the checkpoint before launching its successor.
+
+## Owner's interim reference observation
+
+The owner noted that one reference model gives approximately 20 percent less
+billet power than the interim result, and another gives about 300 kW. The
+final comparison must align model identity and time, rather than compare
+unrelated maxima. The original 700 Celsius resistivity outlier remains a
+plausible explanation to investigate after this unchanged-data run; it is
+not an established diagnosis and does not authorize a modified-data transient.
+The paper supplies a conductivity graph, not a tabulated resistivity dataset:
+the 700 Celsius value originates in the preserved legacy input table and is
+not independently confirmed by the paper. Keep that provenance distinction
+explicit in the final assessment.
+
+## Executed validation and remaining completion criteria
+
+Before WP7: 285 tests passed (16.76 s). The latest complete run passed 321 tests
+(87.94 s), with warnings treated as errors. The cp-primitive and low-field
+illustration policy tests are included. Intermediate test failures exposed boundary-metric
+expectations, unsupported scikit-fem 11 APIs, loose inner linear tolerance
+and restart locking; their corrections and final evidence are recorded in the
+Hungarian per-file report and baseline supplement.
+
+Four independent cold-state mesh studies and four short-time refinements have
+completed; numerical tables are in `baseline.md`. Their scope is explicit:
+neither establishes the hot-front spatial or full-run temporal error.
+The requested 70 s run remains active. Completion requires all 171 accepted
+states, four reference-time profiles, verified final residual/conservation
+metrics, an independent hot frozen-state radial check, actual PNG/PDF exports
+and a final regression run/local checkpoint. Results are generated locally in
+ignored `results/`; no WP7 remote push is performed.

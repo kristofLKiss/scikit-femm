@@ -792,3 +792,79 @@ continuity and free interface charge; Neumann/Robin/gauges, passive Debye law;
 RC current charging/discharging, series-Robin RC, charge relaxation and BE
 refinement, manufactured complex source spatial refinement. Source links,
 equations, SI/phasor conventions and per-file risks are in `wp4-eqs.md`.
+
+## WP7 measured validation (full transient still running)
+
+The pre-WP7 suite passed **285 tests in 16.76 s**. After structured TEAM36,
+conservative coupling, restart/locking, opt-in assembly and linear acceleration,
+the complete suite passed **321 tests in 87.94 s**, no failures/skips and
+warnings treated as errors. JUnit uses `-o junit_family=xunit1` because the
+existing `record_property` fixtures intentionally report numerical metrics.
+The exact cp-primitive and low-field material illustration tests are included.
+Earlier complete checkpoints passed 319 tests (95.65 s) and 320 (90.89 s).
+Runtime includes concurrent long-run work and is not a controlled comparison.
+
+Environment: Python 3.12.2, NumPy 2.3.4, SciPy 1.16.2, scikit-fem 11.0.0,
+Gmsh Python/API and native SDK 4.14.1, meshio 5.3.5, Matplotlib 3.10.7.
+
+The requested full run has 171 states, 0–10 s at dt=0.2 s and 10–70 s at
+dt=0.5 s. It uses Model A, C=20 Celsius, 3500 A RMS, 2 kHz, unchanged
+material tables, EM residual threshold 1e-6 and heat threshold 1e-8.
+Its fixed mesh has 27,294 triangles / 54,843 P2 magnetic DOFs and
+26,574 triangles / 53,613 P2 thermal DOFs. Maximum radial sizes are
+250 micrometers in the core and 45.455 micrometers in the outer 0.5 mm;
+bulk axial size is 4.995 mm. Four interfaces share nodes/DOFs. No remeshing.
+
+### Independent frozen cold-state mesh study
+
+| Mesh | EM DOFs | Full-billet power [W] | Change from nominal |
+|---|---:|---:|---:|
+| Nominal | 54,843 | 180729.497254442 | — |
+| Coarser radial/axial/air/coil | 15,150 | 181676.845063641 | +0.5242% |
+| Finer radial | 107,967 | 180349.048466169 | -0.2105% |
+| Finer axial | 106,759 | 180726.580116257 | -0.001614% |
+| Finer air/coil | 54,950 | 181623.310731078 | +0.4946% |
+
+All four independent solves met the unchanged 1e-6 nonlinear residual gate.
+This measures cold-state spatial sensitivity, not hot Curie-front convergence.
+Diagnostic meshes are generated outputs rather than committed fixtures.
+Native FE shape functions evaluate initialization on each diagnostic mesh;
+this operation does not transfer or alter the full transient's history.
+
+### Independent short-time refinement
+
+A coarser full-20-turn P2 model ran to 0.4 s with EM/heat precision
+1e-8/1e-10. The physical geometry and material data were unchanged.
+
+| dt [s] | Midplane surface [C] | Induced energy [J] |
+|---:|---:|---:|
+| 0.2 | 73.9329855060 | 80791.1777031 |
+| 0.1 | 76.5757355661 | 82159.5514540 |
+| 0.05 | 77.9943596143 | 82889.3572659 |
+| 0.025 | 78.7267158684 | 83266.1112047 |
+
+Successive temperature differences are 2.64275, 1.41862 and 0.732356 K;
+the ratios approach two, consistent with first-order staggered BE. The maximum
+discrete step-balance defect was 2.98e-8. This does not establish time-step
+convergence of the full 70 s transient or its Curie crossing.
+
+### Migrated short smoke case
+
+The tested two-half-turn coarse SI case uses the corrected coil packing and
+axisymmetric surface-loss composition. It is a new scenario and does not
+silently replace the legacy observations recorded above. At nonlinear
+tolerances 1e-5/1e-7/1e-9 the 0.2 s maximum rises are
+3.15285177359 / 3.15285221383 / 3.15285220768 K; final powers are
+9714.39752664 / 9714.39929925 / 9714.39929533 W. Successive differences
+decrease, with no material-table change. The old example implementation is
+recoverable from Git at `814cc52`.
+
+### Reference interpretation
+
+The reference induced energy remains **2.48e7 J**. Its integration interval is
+not unambiguously specified by the supplied document. The 700 Celsius
+resistivity remains **9.50e-6 ohm m**; no decimal correction or smoothing was
+introduced. Raster-figure values are approximate observations and do not
+provide an exact numerical regression dataset. The full run's reference
+assessment is pending completion; successful unit tests do not prove reference
+agreement. See `wp7-team36.md` for the remaining scope.

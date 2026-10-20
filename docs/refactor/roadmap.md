@@ -104,4 +104,23 @@ historical scope; current solver acceptance is in `wp5-solvers.md`.
 Stationary, harmonic conduction/displacement and real nondispersive BE EQS are
 implemented and analytically validated. WP6 cleanup/packaging is authorized
 next. Transient dispersive polarization and nonlinear electric laws remain
-explicit extensions, not hidden approximations. WP7 has not started.
+explicit extensions, not hidden approximations. WP7 had not started at this
+historical milestone; the authorization and current scope follow below.
+
+## WP7 execution update — 2026-10-20
+
+The owner authorized the structured TEAM36 rewrite and a fixed-mesh coupled
+transient through 70 s, with dt=0.2 s up to 10 s and dt=0.5 s afterwards.
+The extra ten seconds include the reference's 62.5 s profiles. Geometry,
+material-owned mesh policies, conservative parent-cell heat transfer, strict
+nonlinear residual diagnostics and restartable outputs are implemented.
+
+The complete regression suite currently passes 321 cases with warnings treated
+as errors (87.94 s). Independent cold-mesh and short-time refinement studies
+are complete. The requested full transient remains in progress; successful
+unit tests do not imply completion or agreement with the reference curves.
+See `wp7-team36.md` for the design and executed validation scope.
+
+Adaptive remeshing is expressly reserved by the owner for the next work
+package. No remeshing or new interface equations are introduced in WP7.
+No subsequent work package or remote push is authorized by this update.
