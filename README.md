@@ -38,8 +38,23 @@ modules are under `core`, `geometry`, `mesh`, `physics`, `coupling`, `solvers`,
 `post`, and `visualization`. See [the migrated architecture](docs/refactor/architecture.md),
 [the baseline record](docs/refactor/baseline.md), and [the source audit](docs/refactor/audit.md).
 
-WP0.5 is the current completed migration stage. It preserves existing
-formulations and inputs and does not introduce new meshing or solver methods.
-Numerical limitations and cases not yet validated are listed in the baseline
-record. The original implementation before migration is available in local
-Git history at commit `fd54099`; no remote push was made.
+The accepted migration and WP1/WP2/WP3 features are recorded in the roadmap.
+The WP4 stationary electrostatic milestone adds real scalar-potential problems
+with material-owned mesh policies, isotropic/anisotropic/external-parameter
+permittivity, volume charge, fixed-potential/normal-D/Robin boundaries and
+charge-driven floating conductors. Postprocessing provides V, E, D, energy,
+electrode charge and capacitance matrices. Run the SI-unit examples with:
+
+```powershell
+python -m examples.electrostatic.capacitor
+```
+
+Construct the problem/materials from `scikit_femm.physics.electrostatic`, then
+call `result = problem.solve()` and
+`ElectrostaticPostprocessor(result)` from `scikit_femm.post`. Use this stationary
+solve API; the legacy time/frequency `Solver` is not the electrostatic driver.
+Frequency/time electroquasistatic conduction/displacement is a separate WP4
+milestone. See [equations, API and limits](docs/refactor/wp4-electrostatics.md).
+
+Numerical limitations and unvalidated cases remain in the baseline record.
+Original source is recoverable in local Git history at `fd54099`; no push was made.

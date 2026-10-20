@@ -1,3 +1,4 @@
-"""Field evaluation and magnetic integral postprocessing."""
+"""Field evaluation and magnetic/electrostatic integral postprocessing."""
 
 from .magnetic import *
+from .electrostatic import ElectrostaticPostprocessor, CapacitanceMatrixResult, capacitance_matrix
