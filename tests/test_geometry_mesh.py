@@ -60,7 +60,6 @@ def _square_geometry():
 def test_material_label_boundary_physical_tags_and_triangle_mesh(tmp_path, monkeypatch):
     """The legacy OCC pipeline maps named labels and boundaries into a P1 mesh."""
     monkeypatch.chdir(tmp_path)
-    gmsh.option.setNumber("General.Terminal", 0)
     geometry, lines = _square_geometry()
     problem = MagneticProblem(mesh_file=str(tmp_path / "square.msh"))
     problem.define_problem(
@@ -71,6 +70,7 @@ def test_material_label_boundary_physical_tags_and_triangle_mesh(tmp_path, monke
         polyord=1,
     )
     problem.create_gmsh_geometry(geometry)
+    gmsh.option.setNumber("General.Terminal", 0)
 
     material = Material(material_name="air", mesh_size=0.25)
     problem.add_material(material)
