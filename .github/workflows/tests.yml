@@ -21,7 +21,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pytest -q -W error
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pip wheel --no-deps --no-build-isolation --wheel-dir dist .
+          # Provision the declared build backend in an isolated environment.
+          python -m pip wheel --no-deps --wheel-dir dist .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $wheel = (Get-ChildItem -LiteralPath dist -Filter *.whl | Select-Object -First 1).FullName
           python -m pip install --no-deps --force-reinstall $wheel
