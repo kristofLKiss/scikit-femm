@@ -31,8 +31,8 @@ def interpolate_chunks(basis,field,points,*,chunk_size=64):
             or int(chunk_size)!=chunk_size or chunk_size<1):
         raise ValueError('Require finite (2,n) points and positive integral chunk_size.')
     field=np.asarray(field)
-    if basis.mesh.t.shape[0]!=3 or field.shape!=(basis.N,) or not np.all(np.isfinite(field)):
-        raise ValueError('Require a finite scalar field on a triangular mesh.')
+    if basis.mesh.t.shape[0] not in (3,4) or field.shape!=(basis.N,) or not np.all(np.isfinite(field)):
+        raise ValueError('Require a finite scalar field on a triangle/quad mesh.')
     lo,hi=basis.mesh.p.min(axis=1),basis.mesh.p.max(axis=1)
     scale=max(float(np.max(abs(basis.mesh.p))),float(np.max(hi-lo)))
     tolerance=64*np.finfo(float).eps*scale
@@ -41,7 +41,8 @@ def interpolate_chunks(basis,field,points,*,chunk_size=64):
     # Only remove floating-point roundoff outside the enclosing bounds. This
     # never extends a material law or projects a genuinely exterior point.
     points=np.minimum(np.maximum(points,lo[:,None]),hi[:,None])
-    triangulation=Triangulation(*basis.mesh.p,triangles=basis.mesh.t.T.copy())
+    triangles=basis.mesh.t if basis.mesh.t.shape[0]==3 else basis.mesh.to_meshtri().t
+    triangulation=Triangulation(*basis.mesh.p,triangles=triangles.T.copy())
     finder=triangulation.get_trifinder()
     values=np.empty(points.shape[1],dtype=field.dtype)
     for first in range(0,points.shape[1],int(chunk_size)):
@@ -50,6 +51,8 @@ def interpolate_chunks(basis,field,points,*,chunk_size=64):
         cells=np.asarray(finder(*local_points),dtype=int)
         if np.any(cells<0):
             raise ValueError('Diagnostic probe lies outside the source triangulation.')
+        if basis.mesh.t.shape[0]==4:
+            cells=cells%basis.mesh.nelements
         reference=basis.mapping.invF(local_points[:,:,None],tind=cells)
         values[first:last]=0
         for k in range(basis.Nbfun):

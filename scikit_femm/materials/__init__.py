@@ -5,6 +5,7 @@ from .base import Material, AutoMeshOption
 from .mesh_policy import (
     BoxRefinement,
     ConstantMeshPolicy,
+    GradedMeshPolicy,
     MeshPolicy,
     MeshPolicyError,
     ResolvedMeshPolicy,
@@ -16,6 +17,7 @@ __all__ = [
     "Material", "AutoMeshOption",
     "BoxRefinement",
     "ConstantMeshPolicy",
+    "GradedMeshPolicy",
     "MeshPolicy",
     "MeshPolicyError",
     "ResolvedMeshPolicy",

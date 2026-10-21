@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import isfinite
 from typing import Protocol, runtime_checkable
 
@@ -73,6 +73,7 @@ class ResolvedMeshPolicy:
     refinements: tuple[BoxRefinement, ...] = ()
     prefer_structured: bool = False
     structured: StructuredMeshPolicy | None = None
+    growth_rate: float | None = None
 
     def __post_init__(self):
         if not isfinite(self.mesh_size) or self.mesh_size <= 0.0:
@@ -81,6 +82,10 @@ class ResolvedMeshPolicy:
             raise MeshPolicyError("halo_factor must be a finite non-negative value.")
         if self.structured is not None and not self.prefer_structured:
             raise MeshPolicyError("A structured policy requires prefer_structured=True.")
+        if self.growth_rate is not None and (
+            not isfinite(self.growth_rate) or self.growth_rate <= 0
+        ):
+            raise MeshPolicyError("growth_rate must be positive and finite.")
 
 
 @runtime_checkable
@@ -114,6 +119,22 @@ class ConstantMeshPolicy:
             prefer_structured=bool(self.prefer_structured),
             structured=self.structured,
         )
+
+
+@dataclass(frozen=True)
+class GradedMeshPolicy(ConstantMeshPolicy):
+    """Size growth dh/dd outside material boundaries, in consistent units.
+
+    ``growth_rate=0.3`` grows a 1 mm target to 4 mm over 10 mm distance.
+    Structured exterior edges use reconciled mean tangential node spacing.
+    The inherited halo_factor is retained for API compatibility; growth_rate
+    controls this policy's transition, rather than a far-size-dependent width.
+    """
+
+    growth_rate: float = 0.3
+
+    def resolve(self, legacy_mesh_size: float) -> ResolvedMeshPolicy:
+        return replace(super().resolve(legacy_mesh_size), growth_rate=float(self.growth_rate))
 
 
 def resolve_mesh_policy(material) -> ResolvedMeshPolicy:

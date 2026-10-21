@@ -133,6 +133,9 @@ class TransfiniteMeshMixin:
             raise RuntimeError("Gmsh is not initialized!")
         gmsh.model.occ.synchronize()
 
+        self.transfinite_curve_nodes = {}
+        self.transfinite_surfaces = set()
+
         face_materials: dict[int, set[str]] = {}
         for label in self.blocklabels.values():
             if label.blockname is not None and label.onface is not None:
@@ -237,4 +240,6 @@ class TransfiniteMeshMixin:
                 distribution,
                 coefficient,
             )
+        self.transfinite_curve_nodes = resolved_by_curve
+        self.transfinite_surfaces = set(applied)
         return applied

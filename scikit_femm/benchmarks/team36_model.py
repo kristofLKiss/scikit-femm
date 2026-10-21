@@ -10,16 +10,173 @@ from skfem import Basis, ElementTriP1, ElementTriP2
 
 from ..core import Boundary, LengthUnit
 from ..geometry import Geometry, Line, Node
-from ..materials import ConstantMeshPolicy, StructuredMeshPolicy
+from ..materials import ConstantMeshPolicy, GradedMeshPolicy, StructuredMeshPolicy
 from ..mesh import build_conforming_interface, InterfaceMetric
 from ..solvers.assembly import CellCoefficientForm
 from ..physics.magnetic import MagneticProblem, MagneticMaterial, LinearIsotropicModel, MagneticDirichletModel, Team36TemperatureMagneticModel
 from ..physics.thermal import HeatProblem, HeatMaterial, HeatFluxModel, HeatConvectionModel, HeatRadiationModel, TemperatureDependentThermalModel
+from ..physics.magnetic import MagneticConstitutiveModel
+from ..physics.thermal.materials import ThermalConstitutiveModel
+from .team36_paper_data import CP_T_C, CP_VALUES, K_T_C, K_VALUES, SIGMA_T_C, SIGMA_VALUES
 from .team36 import (TEAM36_H_TABLE, TEAM36_MU20_TABLE, TEAM36_LAMBDA_T_C,
     TEAM36_LAMBDA_W_MK, TEAM36_CP_T_C, TEAM36_CP_J_KGK, steel_sigma_from_temperature_k)
 
 MU0 = 4*np.pi*1e-7
 BILLET_NAMES = ('billet_core', 'billet_skin', 'billet_end_core', 'billet_end_skin')
+
+
+class _PaperMagneticModel(MagneticConstitutiveModel):
+    """Article Eq. (3) and monotone constitutive inversion, owned by this scenario.
+
+    No equivalent harmonic BH transformation is inferred. Bmag follows the
+    selected run's declared phasor convention, as in the accepted formulation.
+    """
+    external_fields, iteration_fields = ('T',), ('Bmag',)
+
+    def __init__(self, *, Tc=770., mu_initial=600., Bs=2.05, a=.5, temperature_unit='K'):
+        if (not all(np.isfinite(v) for v in (Tc,mu_initial,Bs,a))
+                or Tc<=0 or mu_initial<=1 or Bs<=0 or not 0<a<1
+                or temperature_unit not in ('K','C')):
+            raise ValueError('Invalid article magnetic parameters or temperature unit.')
+        self.Tc,self.mu_initial,self.Bs,self.a=Tc,mu_initial,Bs,a
+        self.temperature_unit=temperature_unit
+
+    def _temperature_c(self,temperature):
+        t=np.asarray(temperature,dtype=float)
+        if not np.all(np.isfinite(t)):
+            raise ValueError('Temperature must be finite.')
+        return t-273.15 if self.temperature_unit=='K' else t
+
+    def _magnetization(self,x):
+        y=x*(self.mu_initial-1)/self.Bs
+        # Rationalized Eq. (3): avoid subtracting nearly equal numbers at H=0.
+        return self.Bs*(2*y/(y+1+np.sqrt((y-1)**2+4*self.a*y)))
+
+    def _coefficients(self,temperature_c):
+        raise NotImplementedError
+
+    def forward_b(self,field_strength,temperature):
+        h,t=np.broadcast_arrays(np.asarray(field_strength,dtype=float),self._temperature_c(temperature))
+        if not np.all(np.isfinite(h)):
+            raise ValueError('Field strength must be finite.')
+        c,d=self._coefficients(t)
+        x=MU0*abs(h)
+        return np.sign(h)*(c*x+d*self._magnetization(x))
+
+    def relative_permeability(self,field_strength,temperature):
+        h,t=np.broadcast_arrays(np.asarray(field_strength,dtype=float),self._temperature_c(temperature))
+        c,d=self._coefficients(t)
+        slope=c+d*(self.mu_initial-1)
+        return np.divide(self.forward_b(h,temperature),MU0*h,out=np.array(slope,copy=True),where=h!=0)
+
+    def reluctivity(self,*,n_elements,state=None,**fields):
+        if 'Bmag' not in fields or 'T' not in fields:
+            raise ValueError('Article magnetic laws require Bmag and T.')
+        b=abs(self._as_element_array('Bmag',fields['Bmag'],n_elements))
+        t=self._temperature_c(self._as_element_array('T',fields['T'],n_elements))
+        if not np.all(np.isfinite(b)):
+            raise ValueError('Bmag must be finite.')
+        c,d=self._coefficients(t)
+        slope=c+d*(self.mu_initial-1)
+        lower,upper=b/slope,b/c
+        # Monotone B(x), bracketed by its initial and vacuum slopes. 56 halvings
+        # resolve the worst 601:1 bracket to approximately floating-point error.
+        for _ in range(56):
+            middle=(lower+upper)/2
+            below=c*middle+d*self._magnetization(middle)<b
+            lower=np.where(below,middle,lower)
+            upper=np.where(below,upper,middle)
+        x=(lower+upper)/2
+        return np.divide(x,MU0*b,out=1/(MU0*slope),where=b!=0)
+
+
+class Team36PaperModelA(_PaperMagneticModel):
+    """Literal Eqs. (1)--(3), including the printed +1 in mu_r.
+
+    The room-temperature low-field limit is about 601. The source Eq. (3)
+    parameter mu_initial=600 is not silently adjusted to cancel that +1.
+    """
+    def __init__(self,*,C=20.,**kwargs):
+        super().__init__(**kwargs)
+        if not np.isfinite(C) or C<=0:
+            raise ValueError('C must be positive and finite.')
+        self.C=C
+
+    def f_temperature(self,temperature):
+        t=self._temperature_c(temperature)
+        t1=self.Tc+self.C*np.log(.9)
+        t2=t1+.1*self.C*np.log(.1)
+        f=np.empty_like(t)
+        low=t<t1
+        f[low]=-np.expm1((t[low]-self.Tc)/self.C)
+        f[~low]=np.exp(10*(t2-t[~low])/self.C)
+        return f
+
+    def _coefficients(self,temperature_c):
+        temperature=temperature_c+273.15 if self.temperature_unit=='K' else temperature_c
+        f=self.f_temperature(temperature)
+        return 1+f,f
+
+
+class Team36PaperModelB(_PaperMagneticModel):
+    """Eq. (4) with the Eq. (3) room-temperature curve; nonmagnetic above Tc."""
+    def __init__(self,*,alpha=6.,**kwargs):
+        super().__init__(**kwargs)
+        if not np.isfinite(alpha) or alpha<=0:
+            raise ValueError('alpha must be positive and finite.')
+        self.alpha=alpha
+
+    def _coefficients(self,temperature_c):
+        if np.any(temperature_c<0):
+            raise ValueError('Article Model B uses Celsius T>=0 in (T/Tc)^alpha.')
+        fraction=np.minimum(temperature_c/self.Tc,1.)
+        return np.ones_like(fraction),1-fraction**self.alpha
+
+
+def _paper_temperature(temperature_k):
+    t=np.asarray(temperature_k,dtype=float)-273.15
+    if not np.all(np.isfinite(t)) or np.any(t<0) or np.any(t>1200):
+        raise ValueError('Digitized Fig. 2 transport laws support 0..1200 Celsius; no extrapolation.')
+    return t
+
+
+def paper_conductivity(temperature_k):
+    """Direct sigma(T) digitization; no inversion/correction of legacy resistivity."""
+    return np.interp(_paper_temperature(temperature_k),SIGMA_T_C,SIGMA_VALUES)
+
+
+def paper_cp_primitive(temperature_c):
+    t=_paper_temperature(np.asarray(temperature_c)+273.15)
+    x,y=CP_T_C,CP_VALUES
+    accumulated=np.r_[0.,np.cumsum((y[1:]+y[:-1])*np.diff(x)/2)]
+    i=np.clip(np.searchsorted(x,t,side='right')-1,0,len(x)-2)
+    delta=t-x[i]
+    return accumulated[i]+y[i]*delta+.5*(y[i+1]-y[i])/(x[i+1]-x[i])*delta**2
+
+
+class Team36PaperThermalModel(ThermalConstitutiveModel):
+    """Article Fig. 2 cp/k digitization, SI, with explicit finite source range."""
+    stiffness_linear=mass_linear=False
+    iteration_fields=('T',)
+
+    def __init__(self,*,rho=7850.):
+        if not np.isfinite(rho) or rho<=0:
+            raise ValueError('Density must be positive and finite.')
+        self.rho=rho
+
+    def _temperature(self,n_elements,fields):
+        if 'T' not in fields:
+            raise ValueError('Article thermal law requires T in Kelvin.')
+        return _paper_temperature(self._as_element_array('T',fields['T'],n_elements))
+
+    def conductivity(self,*,n_elements,state=None,**fields):
+        return np.interp(self._temperature(n_elements,fields),K_T_C,K_VALUES)
+
+    def heat_capacity(self,*,n_elements,state=None,**fields):
+        return np.interp(self._temperature(n_elements,fields),CP_T_C,CP_VALUES)
+
+    def density(self,*,n_elements,state=None,**fields):
+        return np.full(n_elements,self.rho)
 
 
 class Team36BatchedMagneticModel(Team36TemperatureMagneticModel):
@@ -82,6 +239,12 @@ class Team36Parameters:
     heat_precision: float = 1e-8
     max_iter: int = 300
     em_method: str = 'anderson'
+    material_model: str = 'legacy'
+    property_source: str = 'legacy'
+    mesh_sizing: str = 'legacy'
+    mesh_cell_type: str = 'triangle'
+    mesh_growth_rate: float = .3
+    model_alpha: float = 6.
 
     def __post_init__(self):
         positive = ('radius_m','half_length_m','turn_radial_width_m','turn_axial_length_m',
@@ -95,6 +258,13 @@ class Team36Parameters:
                 or 2*self.turn_wall_m >= min(self.turn_radial_width_m, self.turn_axial_length_m)
                 or self.half_turns*self.turn_axial_length_m >= self.half_length_m):
             raise ValueError('Invalid TEAM36 geometry/order.')
+        if (self.material_model not in ('legacy','paper-a','paper-b')
+                or self.property_source not in ('legacy','paper')
+                or self.mesh_sizing not in ('legacy','graded')
+                or self.mesh_cell_type not in ('triangle','quad')
+                or not np.isfinite(self.mesh_growth_rate) or self.mesh_growth_rate<=0
+                or not np.isfinite(self.model_alpha) or self.model_alpha<=0):
+            raise ValueError('Invalid TEAM36 mesh/material selection.')
 
     @property
     def turn_gap_m(self):
@@ -152,6 +322,8 @@ class Team36Setup:
     coil_boxes: list
     interfaces: list
     mesh_report: dict
+    conductivity: object = steel_sigma_from_temperature_k
+    cp_primitive: object = None
 
 
 def _rectangle(geometry, bounds):
@@ -167,13 +339,28 @@ def mesh_policy(p, bounds):
     r0, z0, r1, z1 = bounds
     dr = p.skin_dr_m if r0 > 0 else p.core_dr_m
     dz = p.end_dz_m if z0 > 0 else p.bulk_dz_m
-    return ConstantMeshPolicy(mesh_size=p.bulk_dz_m, halo_factor=3., prefer_structured=True,
-        structured=StructuredMeshPolicy(nodes_x=ceil((r1-r0)/dr)+1,
-            nodes_y=ceil((z1-z0)/dz)+1, recombine=False, nonrectangular='error'))
+    nx,ny=ceil((r1-r0)/dr),ceil((z1-z0)/dz)
+    if p.mesh_cell_type=='quad':
+        nx,ny=2*ceil(nx/2),2*ceil(ny/2)
+    policy=GradedMeshPolicy if p.mesh_sizing=='graded' else ConstantMeshPolicy
+    extra=dict(growth_rate=p.mesh_growth_rate) if p.mesh_sizing=='graded' else {}
+    return policy(mesh_size=p.bulk_dz_m, halo_factor=3., prefer_structured=True,
+        structured=StructuredMeshPolicy(nodes_x=nx+1,nodes_y=ny+1,
+            recombine=p.mesh_cell_type=='quad', nonrectangular='error'),**extra)
 
 
 def build_team36(params=None, *, output_directory='.', verbose=0):
     p = params or Team36Parameters()
+    sigma=paper_conductivity if p.property_source=='paper' else steel_sigma_from_temperature_k
+    def magnetic_model():
+        if p.material_model=='paper-a':
+            return Team36PaperModelA(C=p.model_c,Tc=p.curie_c)
+        if p.material_model=='paper-b':
+            return Team36PaperModelB(alpha=p.model_alpha,Tc=p.curie_c)
+        return Team36BatchedMagneticModel(TEAM36_H_TABLE,TEAM36_MU20_TABLE,
+            temperature_unit='K',Tc=p.curie_c,C=p.model_c)
+    policy=GradedMeshPolicy if p.mesh_sizing=='graded' else ConstantMeshPolicy
+    extra=dict(growth_rate=p.mesh_growth_rate) if p.mesh_sizing=='graded' else {}
     destination = Path(output_directory)
     destination.mkdir(parents=True, exist_ok=True)
     geometry, boxes = Geometry(), []
@@ -204,17 +391,16 @@ def build_team36(params=None, *, output_directory='.', verbose=0):
         for line in (far[1], far[2], far[3]):
             em.set_boundary_definition_segment(line.selection_point(), a0)
         for name, bounds in p.patches.items():
-            mat = MagneticMaterial(material_name=name, constitutive_model=Team36BatchedMagneticModel(
-                TEAM36_H_TABLE, TEAM36_MU20_TABLE, temperature_unit='K', Tc=p.curie_c, C=p.model_c),
-                Sigma=float(steel_sigma_from_temperature_k(p.initial_temperature_c+273.15)),
+            mat = MagneticMaterial(material_name=name, constitutive_model=magnetic_model(),
+                Sigma=float(sigma(p.initial_temperature_c+273.15)),
                 mesh_size=p.bulk_dz_m, mesh_policy=mesh_policy(p,bounds))
             em.add_material(mat)
             em.define_block_label(Node((bounds[0]+bounds[2])/2,(bounds[1]+bounds[3])/2), mat)
         copper = MagneticMaterial(material_name='copper', constitutive_model=LinearIsotropicModel(MU0),
             Sigma=0, J=p.current_rms_a/p.copper_area_m2, mesh_size=p.copper_size_m,
-            mesh_policy=ConstantMeshPolicy(p.copper_size_m, halo_factor=3))
+            mesh_policy=policy(p.copper_size_m, halo_factor=3,**extra))
         air = MagneticMaterial(material_name='air', constitutive_model=LinearIsotropicModel(MU0),
-            mesh_size=p.air_size_m, mesh_policy=ConstantMeshPolicy(p.air_size_m, halo_factor=3))
+            mesh_size=p.air_size_m, mesh_policy=policy(p.air_size_m, halo_factor=3,**extra))
         for mat in (copper, air):
             em.add_material(mat)
         for point in copper_labels:
@@ -222,7 +408,7 @@ def build_team36(params=None, *, output_directory='.', verbose=0):
         for point in air_labels+[Node(.8*p.air_radius_m,.8*p.air_height_m)]:
             em.define_block_label(point, air)
         em.fields['T'] = p.initial_temperature_c+273.15
-        em.create_skfem_mesh(verbose=verbose)
+        em.create_skfem_mesh(verbose=verbose,cell_type=p.mesh_cell_type)
         em.stiffness=CellCoefficientForm(em.stiffness,'nu')
         em.mass=CellCoefficientForm(em.mass,'sigma')
     finally:
@@ -238,7 +424,7 @@ def build_team36(params=None, *, output_directory='.', verbose=0):
         'end': lambda x: np.isclose(x[1],p.half_length_m,rtol=0,atol=1e-10)})
     source = HeatSource(len(cells))
     materials = {name: HeatMaterial(material_name=name,
-        constitutive_model=TemperatureDependentThermalModel(Tax_lambda=TEAM36_LAMBDA_T_C,
+        constitutive_model=Team36PaperThermalModel(rho=p.density_kg_m3) if p.property_source=='paper' else TemperatureDependentThermalModel(Tax_lambda=TEAM36_LAMBDA_T_C,
             lambdaval=TEAM36_LAMBDA_W_MK, Tax_cp=TEAM36_CP_T_C, cpval=TEAM36_CP_J_KGK,
             rho=p.density_kg_m3, temperature_unit='K'), q=source,
         mesh_size=p.bulk_dz_m, mesh_policy=em.materials[name].mesh_policy) for name in BILLET_NAMES}
@@ -261,4 +447,7 @@ def build_team36(params=None, *, output_directory='.', verbose=0):
         axes = [np.unique(np.round(nodes[axis],12)) for axis in (0,1)]
         report['patches'][name] = {'radial_cells':len(axes[0])-1,'axial_cells':len(axes[1])-1,
             'dr_max_m':float(np.max(np.diff(axes[0]))),'dz_max_m':float(np.max(np.diff(axes[1])))}
-    return Team36Setup(p,em,heat,cells,source,geometry,boxes,interfaces,report)
+    if p.mesh_sizing=='graded':
+        report['transition']=em.mesh_transition_report
+    return Team36Setup(p,em,heat,cells,source,geometry,boxes,interfaces,report,
+                       sigma,paper_cp_primitive if p.property_source=='paper' else None)

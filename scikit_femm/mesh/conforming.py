@@ -109,7 +109,8 @@ def build_conforming_interface(basis, domain0: str, domain1: str, *,
                                            facets=facets, dofs=basis.dofs,
                                            side=side, intorder=intorder)
                          for side in (0, 1))
-    native_matrices = tuple(_trace_matrix(fbasis) for fbasis in native_bases)
+    native_matrices = tuple(_trace_matrix(fbasis,straight_geometry=mesh.t.shape[0]==4)
+                            for fbasis in native_bases)
     nf, nq = native_bases[0].dx.shape
     select0 = diags(np.repeat(left_is_native0.astype(float), nq), format="csr")
     select1 = diags(np.repeat((~left_is_native0).astype(float), nq), format="csr")

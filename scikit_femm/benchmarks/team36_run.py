@@ -60,7 +60,7 @@ def solve_magnetic_state(setup, temperature, previous=None, *, linear_solver=Non
     temperatures[setup.em_cells] = setup.heat.compute_T_elem(temperature)
     em.fields['T'] = temperatures
     for name in BILLET_NAMES:
-        em.materials[name].Sigma = steel_sigma_from_temperature_k(
+        em.materials[name].Sigma = setup.conductivity(
             temperatures[em.skmesh.subdomains[name]])
     solver = Solver(em, initial_solution=previous, max_iter=p.max_iter,
         relaxation=.1, adaptive_relaxation=False,linear_solver=linear_solver)
@@ -181,7 +181,10 @@ def _run_team36(params=None, *, times=None, output_directory='results/wp7-team36
     checkpoint = destination/'checkpoint.npz'
     if resume:
         with np.load(checkpoint,allow_pickle=False) as saved:
-            if str(saved['metadata']) != json.dumps(metadata,sort_keys=True):
+            recorded=json.loads(str(saved['metadata']))
+            # Additive selectors default explicitly to the accepted legacy model.
+            recorded['parameters']=asdict(Team36Parameters(**recorded['parameters']))
+            if json.dumps(recorded,sort_keys=True) != json.dumps(metadata,sort_keys=True):
                 raise ValueError('Checkpoint parameters, times or generated mesh do not match.')
             first = int(saved['step'])
             history[:first+1] = saved['temperature']
@@ -275,14 +278,25 @@ def _run_team36(params=None, *, times=None, output_directory='results/wp7-team36
     return Team36Result(setup,times,history,previous,diagnostics,destination)
 
 
-def main(argv=None):
+def main(argv=None,*,defaults=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output',default='results/wp7-team36-70s')
     parser.add_argument('--end',type=float,default=70.)
     parser.add_argument('--resume',action='store_true')
     parser.add_argument('--plots',action='store_true')
+    parser.add_argument('--material',choices=('legacy','paper-a','paper-b'),default='legacy')
+    parser.add_argument('--properties',choices=('legacy','paper'),default='legacy')
+    parser.add_argument('--mesh',choices=('triangle','quad'),default='triangle')
+    parser.add_argument('--sizing',choices=('legacy','graded'),default='legacy')
+    parser.add_argument('--growth-rate',type=float,default=.3)
+    parser.add_argument('--model-c',type=float,default=20.)
+    parser.add_argument('--alpha',type=float,default=6.)
+    parser.set_defaults(**(defaults or {}))
     args = parser.parse_args(argv)
-    result = run_team36(times=requested_times(args.end),output_directory=args.output,resume=args.resume)
+    p=Team36Parameters(material_model=args.material,property_source=args.properties,
+        mesh_cell_type=args.mesh,mesh_sizing=args.sizing,mesh_growth_rate=args.growth_rate,
+        model_c=args.model_c,model_alpha=args.alpha)
+    result = run_team36(p,times=requested_times(args.end),output_directory=args.output,resume=args.resume)
     if args.plots:
         from .team36_plots import create_plots
         create_plots(result)

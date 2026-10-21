@@ -47,8 +47,21 @@ class UnstructuredMeshMixin:
         gmsh.option.setNumber("Mesh.CharacteristicLengthMax", 5.0*self.unit)
         # We want to set mesh controlled by settings in the material:
         # NOTE: we could possibly account for material properties (nu) as well to avoid ill-conditioned matrices
+        graded=any(resolve_mesh_policy(material).growth_rate is not None
+                   for material in self.materials.values())
+        if graded:
+            # CharacteristicLengthMin above aliases MeshSizeMin. Its retained
+            # legacy 0.01*unit clamp would suppress millimeter/micron halos in
+            # an SI model, irrespective of the background field's fine sizes.
+            gmsh.option.setNumber('Mesh.MeshSizeMin',0.)
+            self.apply_transfinite_mesh()
         self.apply_material_mesh_fields(halo_factor=self.compute_halo(50))
-        self.apply_transfinite_mesh()
+        if not graded:
+            self.apply_transfinite_mesh()
+        if getattr(self,'requested_cell_type',None)=='quad':
+            gmsh.option.setNumber('Mesh.Algorithm',8)
+            gmsh.option.setNumber('Mesh.RecombineAll',1)
+            gmsh.option.setNumber('Mesh.RecombinationAlgorithm',3)
         gmsh.model.occ.synchronize()
         # gmsh.option.setNumber("Mesh.SaveAll", 1)
         gmsh.option.setNumber("Mesh.MshFileVersion", 2.2)
@@ -71,7 +84,10 @@ class UnstructuredMeshMixin:
             gmsh.finalize()
             self.gmsh_initialised = 0
 
-    def create_skfem_mesh(self,verbose=1):
+    def create_skfem_mesh(self,verbose=1,*,cell_type=None):
+        if cell_type not in (None,'triangle','quad'):
+            raise ValueError("cell_type must be None, 'triangle', or 'quad'.")
+        self.requested_cell_type=cell_type
         # m = meshio.read("mesh.msh")
         # print(m.cells_dict.keys())
         # Get raw meshio data
@@ -99,6 +115,8 @@ class UnstructuredMeshMixin:
             raise RuntimeError(f"No supported 2D triangle or quadrilateral cells in '{self.mesh_location}'.")
 
         self.mesh_cell_type = "quad" if has_quads else "triangle"
+        if cell_type is not None and self.mesh_cell_type!=cell_type:
+            raise RuntimeError(f'Requested {cell_type} mesh, got {self.mesh_cell_type}.')
         mesh_type = MeshQuad if has_quads else MeshTri
         if has_quads:
             order = getattr(self, "polyord", 1)
@@ -175,6 +193,12 @@ class UnstructuredMeshMixin:
                           in *model units*, pass size_max_model explicitly. By default we interpret
                           "10*self.unit" as meters, so we convert properly below.
         """
+        if any(resolve_mesh_policy(material).growth_rate is not None
+               for material in self.materials.values()):
+            if halo_override or halo_min:
+                raise ValueError('Graded policies use growth_rate rather than legacy halo width overrides.')
+            from .graded import apply_graded_fields
+            return apply_graded_fields(self,size_max_model=size_max_model)
         gmsh.model.occ.synchronize()
 
         if halo_override is None:

@@ -35,11 +35,13 @@ def assess_run(result):
     basis=Basis(setup.heat.skmesh,setup.heat.elemtype,intorder=8)
     weights=volume_weights(basis,'axi')
     final=np.asarray(basis.interpolate(result.T_hist[-1]))-273.15
-    enthalpy=2*p.density_kg_m3*float(np.sum(weights*(heat_capacity_primitive(final)
-                -heat_capacity_primitive(p.initial_temperature_c))))
+    primitive=setup.cp_primitive or heat_capacity_primitive
+    enthalpy=2*p.density_kg_m3*float(np.sum(weights*(primitive(final)
+                -primitive(p.initial_temperature_c))))
     mass=2*p.density_kg_m3*float(np.sum(weights))
     peak=int(np.argmax(power))
     metrics=dict(end_time_s=float(times[-1]),states=len(times),mass_kg=mass,
+        material_model=p.material_model,property_source=p.property_source,mesh_cell_type=p.mesh_cell_type,
         energy_induced_j=energy,energy_boundary_out_j=loss,energy_discrete_storage_j=storage,
         physical_enthalpy_rise_j=enthalpy,
         discrete_energy_defect_relative=(energy-loss-storage)/max(energy,1.),
@@ -62,11 +64,17 @@ def assess_run(result):
         metrics['profiles'][str(target)]=dict(center_c=float(t[0]),surface_c=float(t[-1]),
             curie_crossings_mm=fronts,mu_r_center=float(profile['mu_r'][0]),mu_r_surface=float(profile['mu_r'][-1]))
     _write_json(result.output_directory/'assessment.json',metrics)
+    label=(f'Model B, alpha={p.model_alpha:g}' if p.material_model=='paper-b'
+           else f'Model A, C={p.model_c:g} °C')
     text=f'''# TEAM36 futásértékelés
 
 Végidő: **{times[-1]:g} s**, mentett állapotok: {len(times)}.
-Model A, C=20 °C; 3500 A RMS/menet, 2 kHz; rögzített, másodrendű háromszögháló.
+{label}; {p.material_model}, tulajdonságok: {p.property_source}.
+{p.current_rms_a:g} A RMS/menet, {p.frequency_hz:g} Hz; rögzített {p.mesh_cell_type} háló, rend: {p.order}.
 Minden teljesítmény és energia a teljes, tükrözött rúdra vonatkozik.
+Az alábbi raszteres összevetés C=20 Model A referenciát idéz; eltérő kiválasztott
+modellnél ezek nem azonos modellhez tartozó számszerű hibák. A `paper` transzport
+a 2. ábra közelítő digitalizálása, explicit 0–1200 °C tartománnyal.
 
 | Mennyiség | Számított érték |
 |---|---:|

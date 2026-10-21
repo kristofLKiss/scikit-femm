@@ -7,7 +7,11 @@ docs/refactor/wp7-team36.md for conventions, validation and migration notes.
 """
 
 from scikit_femm.benchmarks.team36_run import main
+from scikit_femm.benchmarks.team36_model import (
+    Team36PaperModelA, Team36PaperModelB, Team36PaperThermalModel,
+)
 
 
 if __name__ == '__main__':
-    main()
+    main(defaults=dict(material='paper-a',properties='paper',mesh='quad',sizing='graded',
+                       output='results/wp7-team36-paper-quad'))
