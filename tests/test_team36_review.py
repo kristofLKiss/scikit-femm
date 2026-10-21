@@ -228,3 +228,16 @@ def test_old_checkpoint_defaults_migrate_but_new_material_is_rejected(tmp_path):
     with pytest.raises(ValueError,match='do not match'):
         run_team36(replace(p,material_model='paper-a'),times=[0,.1],output_directory=tmp_path,
                    resume=True,verbose=False,profile_points=11)
+
+
+def test_frozen_history_uses_requested_temperature_not_initial_guess_temperature(tmp_path):
+    from types import SimpleNamespace
+    from scikit_femm.benchmarks.team36_review import load_frozen_state
+    np.savez(tmp_path/'fields_000.0s.npz',field=np.array([1j]))
+    np.savez(tmp_path/'fields_025.0s.npz',field=np.array([2j]))
+    reference=SimpleNamespace(times=np.array([0,19,25]),T_hist=np.array([[293.15],[1000],[1100]]),
+                              output_directory=tmp_path)
+    temperature,field,seed_time=load_frozen_state(reference,19)
+    assert temperature[0]==1000 and field[0]==2j and seed_time==25
+    with pytest.raises(ValueError,match='absent'):
+        load_frozen_state(reference,20)

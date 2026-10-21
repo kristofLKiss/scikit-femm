@@ -1,4 +1,27 @@
-# Current status — WP7 completed, 2026-10-21
+# Current status — WP7 mesh/material follow-up completed, 2026-10-21
+
+The authorized follow-up adds a material-owned distance halo, native Q2 billet
+rectangles and problem-owned article A/B material alternatives with separately
+selectable figure-derived transport data. Full-resolution air minimum angles
+improve from 0.185 degrees to 18.076 degrees for graded triangles and 24.734
+degrees for quads. Stretched-layer analytical refinement tests compare P2/Q2
+accuracy and conditioning without asserting an unconditional quad advantage.
+
+Validation: **345 passed, zero warnings/skips/failures, 140.51 s**. Eighteen
+frozen-state EM controls at 0/19/62.5 s isolate mesh, magnetic and transport
+changes; a new complete-resolution A/Q2 coupled run reaches 0.2 s. At fixed
+19 s temperature, graph-derived conductivity reduces power from 659.034 to
+353.373 kW on an identical mesh with the same magnetic law. This is a controlled
+instantaneous effect, not a new transient peak prediction. The old 70 s history
+below remains the legacy-data baseline; no new 70 s article-data history is
+claimed. See `wp7-mesh-material-report.hu.md` for all files, tests and limits.
+
+Only local checkpoints were made on `work/wp7-mesh-material-review`. No push,
+adaptive remeshing, moving-interface equations or next work package was started.
+
+---
+
+# WP7 completed execution — 2026-10-21 (legacy-data baseline)
 
 The authorized structured TEAM36 rewrite and requested 0–70 s coupled run
 are complete: 171 accepted states, all reference-time profiles, twenty plot

@@ -104,6 +104,25 @@ Original source is recoverable in Git history at `fd54099`. See the
 
 ## Structured TEAM36 benchmark (WP7)
 
+The TEAM36 example now defaults to article Model A, digitized article transport,
+graded size transitions and a native quadrilateral billet/air/coil mesh:
+
+```powershell
+python -m examples.magnetics.TEAM.TEAM36.team36_full_coupled_v3_3 --end .2 --plots
+```
+
+Use `--material paper-a|paper-b|legacy`, `--properties paper|legacy`,
+`--mesh quad|triangle`, `--sizing graded|legacy`, `--model-c 20`, `--alpha 6`
+and `--growth-rate .3` to select alternatives. The example's default output is
+`results/wp7-team36-paper-quad`. Its unqualified schedule still extends to 70 s;
+the new article setup has so far been validated through 0.2 s at full resolution,
+plus independent frozen-state controls. It has not replaced the accepted 70 s
+legacy-data result. See the
+[Hungarian mesh/material follow-up report](docs/refactor/wp7-mesh-material-report.hu.md).
+
+The reusable package API and the following CLI retain the accepted legacy
+defaults for reproducibility:
+
 ```powershell
 python -m scikit_femm.benchmarks.team36_run --end 70 --output results/wp7-team36-70s --plots
 # Resume with the identical mesh, parameters and time grid:
@@ -111,7 +130,8 @@ python -m scikit_femm.benchmarks.team36_run --end 70 --output results/wp7-team36
 ```
 
 The existing `examples/magnetics/TEAM/TEAM36/team36_full_coupled_v3_3.py`
-entry point delegates to this CLI. `Team36Parameters` and `build_team36` in
+entry point delegates to this CLI with the article/quad defaults above.
+`Team36Parameters` and `build_team36` in
 `scikit_femm.benchmarks.team36_model` construct the SI model. The default grid
 has 171 states: dt=0.2 s through 10 s, then dt=0.5 s through 70 s. Model A,
 C=20 degrees Celsius uses RMS phasors and unchanged benchmark material tables.
@@ -125,7 +145,7 @@ directory. Model B and C=100 material illustrations are labeled separately
 from the single simulated Model A, C=20 transient. See the
 [WP7 equations, validation and limitations](docs/refactor/wp7-team36.md).
 
-The requested 70 s run is complete. Its measurements, partial reference
+The original requested 70 s legacy-data run is complete. Its measurements, partial reference
 agreement, material-data questions and complete file/test log are recorded in
 the [Hungarian WP7 report](docs/refactor/wp7-report.hu.md). The 322-case final
 regression suite passed; generated plot/profile data remain local in `results/`.

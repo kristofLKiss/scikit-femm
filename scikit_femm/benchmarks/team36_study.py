@@ -19,7 +19,7 @@ from .team36_run import solve_magnetic_state,run_team36,_write_json,_fingerprint
 
 
 def interpolate_chunks(basis,field,points,*,chunk_size=64):
-    """Native triangular FE values using bounded, explicit geometric point location.
+    """Native scalar FE values using bounded, explicit geometric point location.
 
     TriFinder selects original cell IDs; scikit-fem evaluates its own shape
     functions. This avoids the native finder's point-by-candidate Cartesian

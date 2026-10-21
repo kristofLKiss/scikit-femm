@@ -1,4 +1,16 @@
-# WP7 completed execution — 2026-10-21
+# WP7 mesh/material follow-up — 2026-10-21
+
+The authorized follow-up adds opt-in graded halos, native Q2 TEAM36 cells and
+article-defined scenario materials. **345 tests pass, zero warnings/skips or
+failures, 140.51 s.** The original 70 s results below remain legacy-data results.
+New article coupling was executed through 0.2 s at complete resolution; eighteen
+independent frozen-state solves separate mesh and material effects. A new
+70 s article-data history has not been simulated. Results and all file changes:
+`wp7-mesh-material-report.hu.md`. No adaptive remeshing or next WP was started.
+
+---
+
+# WP7 completed execution — 2026-10-21 (legacy-data baseline)
 
 The requested fixed-mesh TEAM36 transient completed all 171 states through
 70 s. Final regression: **322 passed, no warnings/skips/failures, 96.89 s**.
@@ -983,3 +995,97 @@ The paper's 2.48e7 J is retained without assigning it an unsupported 70 s horizo
 No full-run temporal/thermal spatial convergence, pointwise permeability
 convergence or off-midplane hotspot validation is claimed. Adaptive remeshing
 and the next work package remain unstarted.
+
+## WP7 follow-up: halo, rectangular cells and article material observations
+
+Source checkpoint `0dfe84b` preserves the accepted run. The legacy defaults and
+old checkpoint interpretation remain tested. New choices are explicit in
+parameters and restart metadata: material_model, property_source, mesh_sizing,
+mesh_cell_type, growth rate and Model B alpha. The example now selects
+paper-a/paper/quad/graded; the package API retains legacy defaults.
+
+Three sizing issues were addressed in the opt-in path: a 10 m far target,
+the CharacteristicLengthMin alias's 10 mm global floor, and the absence of an
+explicit constant material-interior field. New Restrict interiors and exterior
+h=min(h_far,h_edge+growth*d) use an actual 15 mm far cap and growth=0.3. Exterior
+structured edge means use reconciled node counts; interior structured edges
+do not radiate unnecessary air refinement. No clipping of measured errors or
+reference-data replacement was used.
+
+### Complete-resolution air geometry quality
+
+| Case | EM cells / DOFs | Min angle [degrees] | Max vertex valence | Max adjacent sqrt(area) ratio |
+|---|---:|---:|---:|---:|
+| Accepted legacy triangles | 27294 / 54843 | 0.185399 | 77 | 31.30298 |
+| Graded triangles | 34479 / 69286 | 18.07630 | 9 | 1.833158 |
+| Graded quads | 17455 / 70151 | 24.73446 | 7 | 3.863724 |
+
+Billet quad angles are 90 degrees and corner scaled Jacobians are one. Core/
+skin aspect ratios are about 20/120; rectangles do not remove anisotropy.
+All measured cells were convex/nondegenerate. A thin-layer analytical Poisson
+problem, u=exp(-x/0.0002)*cos(2*pi*y/0.05), used matching 11x10 grids and three
+successive uniform refinements. Relative P2 triangle L2 errors are
+0.0044136664, 0.0009344246, 0.0001802178, 0.0000249735; Q2 errors are
+0.0014630738, 0.0001797236, 0.0000223372, 0.00000278933.
+Finest relative H1 errors are 0.0003008960 versus 0.0000307430. Coarse reduced
+2-norm condition numbers are 385.2984 and 908.5339. This establishes convergence
+on that stretched-grid case and a Q2 accuracy advantage there, without claiming
+universal conditioning improvement. The first two-grid triangle ratio failed;
+finer grids met the same successive-grid requirement without lowering it.
+
+### Article constitutive alternatives and source accuracy
+
+All new laws live in `benchmarks/team36_model.py`, outside generic physics.
+Article A uses literal Eqs. (1)--(3), mu_initial=600, Bs=2.05 T, a=0.5,
+Tc=770 C, C=20/100 C; B uses Eq. (4), alpha=6/16 and a nonmagnetic branch
+above Tc. Forward/inverse agreement is checked to 2e-13 relative, including
+independent Brent roots. A/C20 low-H mu_r is 601 at 20 C and 558.609272 at
+717 C; B/alpha6 approaches 600 at 20 C. Legacy low-H behavior is 351.
+
+The new k/cp/sigma curves are independently digitized Fig. 2 data with stored
+pixel calibration and source SHA256. They are approximate, not exact tables.
+Two-pixel reading scales are roughly 6 C, 9 J/kg/K, 0.16 W/m/K and 0.037 MS/m,
+plus interpolation/source uncertainty. No implicit extrapolation beyond
+0--1200 C is allowed. The unchanged legacy sigma at 700 C is 105263.1579 S/m;
+the digitized graph gives 990740.7407 S/m. The original 9.50e-6 ohm m entry
+and all legacy arrays remain unchanged.
+
+### Independent frozen-temperature controls (medium diagnostic grids)
+
+| Case | P at cold [W] | P on saved 19 s T [W] | P on saved 62.5 s T [W] |
+|---|---:|---:|---:|
+| Legacy | 190908.8615 | 633270.6024 | 65011.7327 |
+| Halo only | 191251.2209 | 635193.4286 | 65329.0004 |
+| Halo and Q2 | 198544.1100 | 636107.1538 | 65047.7924 |
+| Article A magnetism, legacy transport | 203674.9696 | 659034.0373 | 64868.6707 |
+| Article A and graph transport | 203776.8554 | 353372.5569 | 63620.2157 |
+| Article B/alpha6 and graph transport | 202412.3734 | 248971.4729 | 61940.7357 |
+
+The last three cases have identical quad coordinates/connectivity and thermal
+vectors, checked independently. The sigma-only power change is +0.0500%,
+-46.3802%, -1.92459% at the three states. This is an instantaneous constitutive
+effect on prescribed temperatures, not a prediction of a new thermal history.
+All eighteen solves met residual <=1e-6. For 19 s the exact saved T was used;
+A from 25 s served as an initial guess only. These medium cold grids are
+underresolved relative to the complete model; their absolute powers do not
+replace full-resolution baselines.
+
+### Complete-resolution article A/Q2 coupling through 0.2 s
+
+The actual 70151-DOF setup completed both EM states and one BE heat step.
+Initial/final powers are 185820.21924 / 191298.41850 W; final midplane
+axis/surface temperatures are 20.0000024 / 48.4440951 C. Energy is
+37164.04385 J. Maximum EM/heat residuals are 7.60402e-7 / 2.92592e-9,
+parent-cell transfer error 1.97780e-15 and discrete step balance defect
+1.71719e-5. Elapsed counter 321.75 s, initial EM 48 iterations/255.7 s,
+next EM 22 iterations/about 40 s; observed working set approximately
+1.1--1.24 GB. Timings include parallel load. The 9.7% medium/full cold power
+difference is explicitly retained as a resolution limitation.
+
+Source reports are under ignored `results/wp7-review/`: mesh_quality.json,
+material_checks.json, three frozen_comparison.json files, full short-run
+diagnostics and controlled_interventions.json (source hash and bit-identical
+control checks). Figures include mesh, material and frozen-profile comparisons.
+The original 70 s dataset was not overwritten or relabeled. Full new temporal/
+thermal refinement and harmonic energy-equivalent BH transformation are not
+claimed. Final tests and per-file evidence are in `wp7-mesh-material-report.hu.md`.

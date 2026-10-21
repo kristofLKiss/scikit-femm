@@ -1,3 +1,32 @@
+# WP7 mesh/material follow-up inventory — 2026-10-21
+
+The classifications below supplement the complete historical inventories;
+all paths are relative to `scikit_femm/` unless stated otherwise. No file was
+removed or moved in this follow-up. The prior implementation is recoverable
+at `0dfe84b`; the implementation checkpoint is `72b10a8`.
+
+| Source / classification | Purpose, consumers and reachable behavior | Evidence, risk, destination and tests |
+|---|---|---|
+| `materials/mesh_policy.py`, `materials/__init__.py` — KEEP / REDESIGN | Add/export optional material-owned GradedMeshPolicy; used by TEAM36 and the Gmsh sizing adapter. Existing policies remain valid. | Invalid growth and SI scaling tests; existing material API suite. Destination unchanged; nonuniform structured-edge grading needs additional local validation. |
+| `mesh/graded.py` — KEEP (new) | Gmsh Restrict/Distance/MathEval target fields; called by unstructured backend after transfinite resolution. | Generated tagged triangle/quad tests and full-resolution quality measurements. Mean edge spacing is validated for uniform transfinite distributions. |
+| `mesh/unstructured.py`, `mesh/transfinite.py` — KEEP / REDESIGN | Dispatch optional graded path; expose resolved curve counts; explicitly select homogeneous triangle/quad import. | Old 10 mm sizing alias is corrected only for new graded path. Existing mesh regressions and new native Q2 coupled runs pass; mixed element families still fail explicitly. |
+| `mesh/trace.py`, `mesh/conforming.py` — KEEP / REDESIGN | Exact straight-edge reference chart for native quad value traces; interface construction consumes it. | Stretched SI Q2 trace and existing orientation/flux tests; shared-DOF tolerance is preserved. Curved geometric charts are outside this adapter. |
+| `mesh/quality.py` — KEEP (new) | Triangle/quad angle, Jacobian, aspect, valence and neighbor-area diagnostics, consumed by TEAM36 review. | Full-mesh metrics and synthetic meshes; geometry indicators do not estimate physical discretization error. |
+| `benchmarks/team36_model.py` — KEEP / REDESIGN | Scenario-owned paper A/B magnetic and thermal laws, selected transport providers and mesh selectors; consumed by run/review/example. | Independent forward/inverse equations, low-field and Curie checks, short A/B coupling. Literal article formulas retained; harmonic energy-equivalent curve transformation is not inferred. |
+| `benchmarks/team36_paper_data.py` — KEEP (new) | Approximate figure digitization, source hash, pixel calibration and transport samples; consumed by scenario laws/plots. | Pixel reconstruction, integral and hash checks. Source uncertainty and 0–1200 Celsius support are explicit; no runtime image dependency. |
+| `benchmarks/team36_run.py`, `team36_assessment.py`, `team36_plots.py`, `team36_study.py` — KEEP / REDESIGN | Selected providers, CLI/checkpoint compatibility, model-aware assessment/plots and native Q2 evaluation. | Existing legacy results and exports retained; new short full-resolution run and complex Q2 interpolation pass. Triangles used for quad point lookup do not replace native FE interpolation. |
+| `benchmarks/team36_review.py` — KEEP (new) | Reproducible mesh/material and frozen-temperature interventions; run as diagnostic CLI and by tests. | Eighteen converged EM solves at 0/19/62.5 s; exact requested T and independently seeded A. Medium mesh is not a substitute for full-resolution transient validation. |
+| `examples/magnetics/TEAM/TEAM36/team36_full_coupled_v3_3.py` (repository root) — KEEP / REDESIGN | Thin problem entry point reexports article models and selects paper-a/paper/quad/graded defaults. | Same parameter combination executed at full resolution through 0.2 s; package API retains legacy defaults for baseline recovery. |
+| `tests/test_team36_review.py` (repository root) — KEEP (new) | 23 analytical, geometry, mesh, material, checkpoint and diagnostic cases. | Complete suite: 345 passed, zero warnings/skips/failures, 140.51 s. Initial pre-asymptotic layer-test failure and corrected refinement coverage are recorded without changing reference thresholds. |
+
+Architecture, baseline and roadmap supplements describe the actual reachable
+paths. The complete 24-file change log, individual motivations, evidence and
+remaining risks are in [the Hungarian report](wp7-mesh-material-report.hu.md).
+Generic magnetic/thermal weak forms and original TEAM36 tables were not changed.
+Reference repositories and the supplied article images remain read-only.
+
+---
+
 # WP6 authoritative inventory supplement — 2026-10-20
 
 See [every-source inventory](wp6-source-inventory.md) for the complete current

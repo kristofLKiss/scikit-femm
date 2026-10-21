@@ -87,6 +87,21 @@ def compare_materials(output_directory):
     return rows
 
 
+def load_frozen_state(reference,state_time):
+    """Exact saved T history; nearest saved A is an initial guess only."""
+    matches=np.flatnonzero(np.isclose(reference.times,state_time,rtol=0,atol=1e-10))
+    if len(matches)!=1:
+        raise ValueError('Requested frozen time is absent from the saved thermal history.')
+    paths=list(reference.output_directory.glob('fields_*s.npz'))
+    if not paths:
+        raise ValueError('No saved magnetic initial guess is available.')
+    def time(path): return float(path.stem.removeprefix('fields_').removesuffix('s'))
+    selected=min(paths,key=lambda path:(abs(time(path)-state_time),time(path)))
+    with np.load(selected) as saved:
+        field=saved['field'].copy()
+    return reference.T_hist[matches[0]].copy(),field,time(selected)
+
+
 def compare_frozen_states(reference_directory,output_directory,*,state_time=0.):
     """Independent medium-grid EM solves at one fixed legacy temperature field.
 
@@ -99,8 +114,7 @@ def compare_frozen_states(reference_directory,output_directory,*,state_time=0.):
     reference=load_result(reference_directory,mesh_directory=destination/'reference_mesh')
     p=replace(reference.setup.params,core_dr_m=.001,skin_dr_m=.0001,bulk_dz_m=.01,
               copper_size_m=.004,air_size_m=.02)
-    with np.load(Path(reference_directory)/f'fields_{state_time:05.1f}s.npz') as saved:
-        old_a,old_t=saved['field'],saved['temperature']
+    old_t,old_a,seed_time=load_frozen_state(reference,state_time)
     em_basis=Basis(reference.setup.em.skmesh,reference.setup.em.elemtype)
     heat_basis=Basis(reference.setup.heat.skmesh,reference.setup.heat.elemtype)
     cases=(('legacy','legacy','triangle','legacy','legacy'),
@@ -121,7 +135,7 @@ def compare_frozen_states(reference_directory,output_directory,*,state_time=0.):
         profile=radial_profile(setup,temperature,field)
         np.savetxt(destination/name/'frozen_profile.csv',np.column_stack(list(profile.values())),
             delimiter=',',header=','.join(profile),comments='')
-        rows.append(dict(case=name,time_s=state_time,mesh=setup.mesh_report,
+        rows.append(dict(case=name,time_s=state_time,initial_guess_time_s=seed_time,mesh=setup.mesh_report,
                          power_w=power,solver=report,mu_axis=float(profile['mu_r'][0])))
         _write_json(destination/'frozen_comparison.json',rows)
         print(name,power,report,flush=True)

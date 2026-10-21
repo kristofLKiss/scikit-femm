@@ -501,3 +501,39 @@ Anderson mixing and preserves the original nonlinear residual gate, with
 Picard recovery. No physics-dependent branch was added to generic Solver.
 The batched magnetic law is checked against the preserved scalar oracle.
 See `wp7-team36.md` for conventions, limitations and measured validation.
+
+## WP7 follow-up: graded interfaces and problem-owned article laws
+
+`GradedMeshPolicy` extends the existing material-owned policy contract with
+positive `growth_rate`. Resolved policies without it retain the accepted legacy
+path. The mesh layer first resolves transfinite counts, then builds exact
+material-interior Restrict fields and bounded exterior Distance/MathEval
+influences. Interior structured interfaces do not seed exterior refinement.
+Mean edge spacing and actual material far sizes are used in SI; the inherited
+10 mm minimum-size alias is disabled only in the new path. Native triangle or
+homogeneous quad generation is explicit (`create_skfem_mesh(cell_type=...)`).
+The quad path uses Gmsh 8/3, validates actual imported types, and selects native
+Q1/Q2 elements. No mixed-basis coercion or additional coupling equation exists.
+
+The conforming scalar quad trace uses an exact straight-edge reference chart,
+avoiding volume Newton-inverse tolerance in the value trace. The common global
+DOFs, volume assembly, native gradients and interface orientation are preserved.
+`mesh/quality.py` reports geometry and neighbor metrics separately from physics.
+
+`benchmarks/team36_model.py` owns the article A/B magnetic, thermal and sigma
+laws; generic physics modules gained no TEAM36-specific class. Approximate
+graph samples/provenance live in `team36_paper_data.py`. Parameters separately
+select magnetic law, transport data, size policy and element family. Runtime
+orchestration uses the selected conductivity and enthalpy primitive, with
+selectors checked on restart. Legacy metadata normalizes to legacy defaults.
+The example selects new article/quad defaults; the package API preserves the
+accepted baseline defaults. Reproducible independent mesh/material/frozen-T
+studies live in `team36_review.py`. The frozen state uses the requested saved
+T; a neighboring saved A initializes only the iterative solve.
+
+Both article alternatives, the new mesh, source conservation, old constructors
+and existing physical baselines pass the 345-case suite. Full-resolution new
+coupling was executed through 0.2 s, with frozen controls at 0/19/62.5 s; a new
+70 s article-data history has not been simulated. Design, source links and all
+per-file results are in `wp7-mesh-material-review.md` and
+`wp7-mesh-material-report.hu.md`. Adaptive remeshing remains out of scope.
