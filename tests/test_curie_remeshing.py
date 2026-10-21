@@ -139,6 +139,7 @@ def test_adaptive_short_run_restart_and_material_mismatch(tmp_path):
     assert len(result.diagnostics)==3
     assert max(v['em_residual'] for v in result.diagnostics)<=p.em_precision
     assert max(v['heat_residual'] for v in result.diagnostics)<=p.heat_precision
+    (tmp_path/'ledger.json').unlink()  # atomic restart payload is self-contained
     resumed=run_adaptive_team36(p,controls=c,times=[0,.1,.2],output_directory=tmp_path,resume=True,verbose=False)
     np.testing.assert_array_equal(resumed.temperature,result.temperature)
     with pytest.raises(ValueError,match='configuration'):
@@ -158,6 +159,7 @@ def test_external_hot_front_continuation_restart_and_plot(tmp_path):
     result=run_adaptive_team36(p,controls=c,times=[62.5,62.6],initial_state=(setup,t,a),
                               output_directory=tmp_path/'run',verbose=False)
     assert result.remesh_events
+    assert any(v['step']>0 and v['em_factorizations_discarded']>0 for v in result.remesh_events)
     assert all(v['transfer']['energy_relative']<1e-9 for v in result.remesh_events)
     report,profile=radial_diagnostics(result.setup,result.temperature,result.field,count=101)
     assert np.all(np.isfinite(profile['mu_assembled']))
@@ -227,6 +229,7 @@ def test_layered_native_values_derivatives_and_conservative_overlay():
 def test_local_front_moves_axially_without_deforming_air(tmp_path):
     from scikit_femm.benchmarks.team36_front import apply_front_coordinates
     from scikit_femm.mesh.layered import LayeredQuadGrid
+    from scikit_femm.mesh.remap import merged_axis
     p=coarse();c=controls();setup=build_team36(p,output_directory=tmp_path/'source')
     b=Basis(setup.heat.skmesh,setup.heat.elemtype)
     t=680+200*b.doflocs[0]/p.radius_m-120*b.doflocs[1]/p.half_length_m+273.15
@@ -236,10 +239,78 @@ def test_local_front_moves_axially_without_deforming_air(tmp_path):
     before=candidate.em.skmesh.p.copy()
     outside=np.unique(candidate.em.skmesh.t[:,np.r_[candidate.em.skmesh.subdomains['air'],candidate.em.skmesh.subdomains['copper']]])
     apply_front_coordinates(candidate,plan)
-    np.testing.assert_allclose(candidate.em.skmesh.p[:,outside],before[:,outside],rtol=0,atol=1e-14)
+    np.testing.assert_array_equal(candidate.em.skmesh.p[:,outside],before[:,outside])
     LayeredQuadGrid(Basis(candidate.heat.skmesh,candidate.heat.elemtype))
+    # Geometry validity/conservation alone do not prove the requested density.
+    # Check every actual row, including ulp-different levels on OCC surfaces.
+    for value,target in zip(plan.row_z,plan.row_r):
+        points=candidate.heat.skmesh.p
+        selected=np.isclose(points[1],value,rtol=0,atol=3e-14)
+        actual=merged_axis(points[0,selected],3e-14)
+        np.testing.assert_allclose(actual,target,rtol=0,atol=2e-13)
     assert candidate.mesh_report['quality']['minimum_scaled_jacobian']>0
     still=plan_mesh(setup,t,c,previous=plan)
     assert still.signature==plan.signature
     moved=plan_mesh(setup,t+80,c,previous=plan)
     assert moved.signature!=plan.signature
+
+
+def test_warped_axisymmetric_flux_and_shared_dofs():
+    from skfem import FacetBasis
+    from scikit_femm.post.fields import MagneticFieldEvaluator
+    from scikit_femm.mesh import build_conforming_interface,InterfaceMetric
+    b=warped_basis(12,.004);mesh=b.mesh
+    centers=mesh.p[:,mesh.t].mean(axis=1)
+    mesh=mesh.with_subdomains({'bottom':np.flatnonzero(centers[1]<.25),
+                               'top':np.flatnonzero(centers[1]>.25)})
+    b=Basis(mesh,ElementQuad2());field=(.3+.4j)*b.doflocs[0]
+    interface=build_conforming_interface(b,'bottom','top',metric=InterfaceMetric('axisymmetric'))
+    assert interface.l2_norm(interface.evaluate(field).jump)<1e-14
+    fb=FacetBasis(mesh,b.elem,intorder=8)
+    magnetic=MagneticFieldEvaluator(b,geomtype='axi').at_quadrature(field,basis=fb)
+    flux=np.sum(fb.dx*2*np.pi*fb.global_coordinates()[0]*np.sum(magnetic*fb.normals,axis=0))
+    assert abs(flux)<1e-12
+
+
+def test_projection_failure_leaves_accepted_state_unchanged(tmp_path,monkeypatch):
+    from scikit_femm.benchmarks import team36_adaptive as adaptive
+    p=coarse();c=controls();setup=build_team36(p,output_directory=tmp_path/'source')
+    b=Basis(setup.heat.skmesh,setup.heat.elemtype)
+    t=650+250*b.doflocs[0]/p.radius_m+273.15
+    points=setup.em.skmesh.p.copy();original=t.copy();plan=plan_mesh(setup,t,c)
+    def fail(*args,**kwargs):raise RuntimeError('intentional rejected remap')
+    monkeypatch.setattr(adaptive,'project_enthalpy',fail)
+    with pytest.raises(RuntimeError,match='rejected'):
+        remesh_state(setup,t,None,plan,c,output_directory=tmp_path/'candidate')
+    np.testing.assert_array_equal(points,setup.em.skmesh.p)
+    np.testing.assert_array_equal(original,t)
+
+
+def test_complex_seed_on_full_coil_exterior_uses_exact_cell_lookup(tmp_path):
+    from scikit_femm.benchmarks.team36_front import magnetic_seed,apply_front_coordinates
+    p=replace(coarse(),half_turns=10,core_dr_m=.001,skin_dr_m=.0001,bulk_dz_m=.02,
+              copper_size_m=.004,air_size_m=.02)
+    old=build_team36(p,output_directory=tmp_path/'source')
+    b=Basis(old.heat.skmesh,old.heat.elemtype)
+    t=650+250*b.doflocs[0]/p.radius_m+273.15
+    plan=plan_mesh(old,t,controls())
+    new=build_team36(p,output_directory=tmp_path/'target',billet_patches=plan.patches)
+    apply_front_coordinates(new,plan)
+    source=Basis(old.em.skmesh,old.em.elemtype);target=Basis(new.em.skmesh,new.em.elemtype)
+    seed=magnetic_seed(old,(1+2j)*source.doflocs[0],target)
+    np.testing.assert_allclose(seed,(1+2j)*target.doflocs[0],atol=2e-13,rtol=2e-13)
+
+
+def test_native_quad_sampler_stretched_cells_holes_and_complex_polynomial():
+    from scikit_femm.mesh.sampling import NativeQuadSampler
+    b=warped_basis(13,.004)
+    def f(x):return (1+2j)*(x[0]**2+x[1]**2)
+    x,y=np.meshgrid(np.linspace(0,.03,35),np.linspace(0,.5,37))
+    points=np.array([x.ravel(),y.ravel()])
+    sampled=NativeQuadSampler(b)(f(b.doflocs),points)
+    np.testing.assert_allclose(sampled,f(points),atol=2e-13,rtol=2e-13)
+    b=basis([0,1e-7,.03],[0,.5])
+    sampled=NativeQuadSampler(b)(f(b.doflocs),np.array([[5e-8],[.25]]))
+    np.testing.assert_allclose(sampled,f(np.array([[5e-8],[.25]])),atol=1e-13)
+    with pytest.raises(ValueError,match='outside'):
+        NativeQuadSampler(b)(f(b.doflocs),np.array([[.031],[.25]]))

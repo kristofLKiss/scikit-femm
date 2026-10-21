@@ -59,6 +59,13 @@ an explicit 2000 radial-cell ceiling fails with diagnostics rather than silently
 exhausting memory. These are discretization/lifecycle controls, not physical
 or nonlinear convergence tolerances.
 
+Validate node coordinates on every row as well as element validity: overlapping
+ulp-tolerant groups from adjacent OCC surfaces must always use the original
+logical coordinates. Applying a map twice can preserve positive Jacobians and
+energy while violating the requested density. A regression checks all mapped
+rows against their prescribed radii; earlier diagnostic runs with the double-map
+bug are explicitly superseded by corrected numerical controls.
+
 ## Transfer and accepted-state lifecycle
 
 After an accepted heat step, plan the next mesh, build a candidate, transfer
@@ -89,8 +96,12 @@ used. Independently reject source-native/overlay energy disagreement above
 error. This does not claim exact integration of piecewise cp across all knots.
 
 Shared billet A coefficients are restricted by native element/DOF identity;
-the layered inverse map interpolates them on the new billet. Public scikit-fem
-probes interpolate the untouched exterior in bounded chunks. The complex seed
+the layered inverse map interpolates them on the new billet. Exact convex-cell
+containment and a bilinear inverse with a physical-coordinate stopping criterion
+interpolate the untouched exterior in bounded chunks. This avoids triangulation
+search failures and reference-Newton failures observed in full coil cases.
+Nearest cell centers propose candidates only; every sample must pass actual
+containment. The complex seed
 is not a conservative magnetic-energy transfer and is always followed by a
 fresh residual-validated harmonic solve.
 

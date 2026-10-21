@@ -85,7 +85,6 @@ def create_adaptive_plots(result):
     selected=sorted(set([0,len(rows)//2,len(rows)-1]))
     fig,axes=plt.subplots(2,len(selected),figsize=(5*len(selected),8),squeeze=False)
     colors={'cold':'#4c78a8','curie':'#e45756','hot':'#f2cf5b'}
-    from matplotlib.patches import Rectangle
     for column,k in enumerate(selected):
         row=rows[k]
         with np.load(result.output_directory/f'state_{k:04d}.npz') as z:
@@ -178,6 +177,10 @@ def main(argv=None):
     output=Path(args.output)
     reference=load_result(args.reference,mesh_directory=output/'legacy_mesh')
     old_t,old_a,_=load_frozen_state(reference,args.state)
+    _write_json(output/'continuation_source.json',dict(reference=str(Path(args.reference).resolve()),
+        temperature_time_s=args.state,duration_s=args.duration,
+        temperature_origin='Saved legacy-data T; this is not a new article-data prehistory.',
+        continued_material_model='paper-a',continued_property_source='paper'))
     p=replace(reference.setup.params,material_model='paper-a',property_source='paper',mesh_cell_type='quad',
         mesh_sizing='graded',core_dr_m=.001,skin_dr_m=.0001,bulk_dz_m=.02,copper_size_m=.004,air_size_m=.02)
     setup=build_team36(p,output_directory=output/'seed_mesh')

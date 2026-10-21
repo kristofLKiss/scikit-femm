@@ -165,6 +165,7 @@ def _save_state(path,setup,t,field,plan,step,*,restart_data=None):
         layout=json.dumps([asdict(v) for v in plan.patches]),mesh_sha256=_fingerprint(setup),
         row_z=np.asarray(plan.row_z),row_r=np.asarray(plan.row_r),
         phase_cells=json.dumps({name:setup.heat.skmesh.subdomains[name].tolist() for name in setup.billet_names}),
+        mesh_report=json.dumps(setup.mesh_report),
         restart_data=json.dumps(restart_data))
     temporary.replace(path)
 
@@ -286,5 +287,6 @@ def _run(p,c,times,destination,resume,verbose,initial_state):
         end_time_s=float(times[-1]),elapsed_s=elapsed+perf_counter()-started,energy_j=energy,
         initial_state=config['initial_state'],max_em_residual=max(v['em_residual'] for v in rows),
         max_heat_residual=max(v['heat_residual'] for v in rows),
+        final_mesh=setup.mesh_report,
         max_remap_energy_relative=max((v['transfer']['energy_relative'] for v in events),default=0.)))
     return AdaptiveTeam36Result(setup,t,field,rows,events,destination)

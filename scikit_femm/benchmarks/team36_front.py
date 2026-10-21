@@ -97,7 +97,10 @@ def apply_front_coordinates(setup,plan):
             selected=vertices[np.isclose(coordinates[1,vertices],value,rtol=0,atol=256*np.finfo(float).eps*p.half_length_m)]
             k=np.clip(np.searchsorted(z,value,side='right')-1,0,len(z)-2)
             t=(value-z[k])/(z[k+1]-z[k]);target=(1-t)*rows[k]+t*rows[k+1]
-            coordinates[0,selected]=np.interp(coordinates[0,selected],logical,target)
+            # Neighboring OCC surfaces can encode one axial level a few ulps
+            # apart. Tolerance groups may overlap: always map original logical
+            # coordinates, never coordinates already modified by a prior group.
+            coordinates[0,selected]=np.interp(mesh.p[0,selected],logical,target)
         return replace(mesh,doflocs=coordinates)
     em.skmesh=mapped(em.skmesh,np.unique(em.skmesh.t[:,setup.em_cells]))
     heat.skmesh=mapped(heat.skmesh,np.arange(heat.skmesh.nvertices))
@@ -128,13 +131,18 @@ def magnetic_seed(setup,field,target_basis):
     result=np.empty(target_basis.N,dtype=np.asarray(field).dtype)
     heat=Basis(setup.heat.skmesh,setup.heat.elemtype)
     result[inside]=LayeredQuadGrid(heat).sample(billet_coefficients(setup,field),points[:,inside])
-    # Air/coil geometry is unchanged by row movement. The public native finder
-    # handles its unstructured quads; bounded chunks limit candidate workspace.
+    # Restrict to the unchanged exterior. Exact convex-cell containment and a
+    # physical-coordinate inverse avoid both a fragile triangulation overlay
+    # and reference-Newton failures at full-size coil boundaries.
     em=Basis(setup.em.skmesh,setup.em.elemtype)
-    selected=np.flatnonzero(~inside)
-    for first in range(0,len(selected),32):
-        ids=selected[first:first+32]
-        result[ids]=em.probes(points[:,ids])@field
+    exterior=np.setdiff1d(np.arange(setup.em.skmesh.nelements),setup.em_cells)
+    mesh=setup.em.skmesh.restrict(exterior,skip_boundaries=True)
+    external=Basis(mesh,setup.em.elemtype)
+    mapping=np.full(external.N,-1,dtype=int)
+    mapping[external.element_dofs.ravel()]=em.element_dofs[:,exterior].ravel()
+    if np.any(mapping<0):raise ValueError('Exterior native DOF restriction is incomplete.')
+    from ..mesh.sampling import NativeQuadSampler
+    result[~inside]=NativeQuadSampler(external)(np.asarray(field)[mapping],points[:,~inside])
     return result
 
 
@@ -177,3 +185,5 @@ def label_regions(setup,temperature,controls):
             if np.any(shared&interior):
                 setup.interfaces.append(build_conforming_interface(basis,a,b,metric=InterfaceMetric('axisymmetric')))
     setup.mesh_report['phase_cells']={name:len(cells) for name,cells in groups.items()}
+    widths=np.maximum(grid.r1-grid.r0,grid.r2-grid.r3)
+    setup.mesh_report['phase_radial_size_max_m']={name:float(np.max(widths[cells])) for name,cells in groups.items()}

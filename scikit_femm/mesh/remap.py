@@ -226,5 +226,6 @@ def project_enthalpy(source_basis,target_basis,temperature,*,enthalpy,capacity,
         source_overlay_j=source_energy,source_native_j=old_native*density,target_j=target_energy,
         energy_relative=abs(target_energy-source_energy)/scale,
         quadrature_relative=abs(old_native*density-source_energy)/scale,
+        native_energy_relative=abs(target_energy-old_native*density)/max(abs(old_native*density),np.finfo(float).tiny),
         max_nodal_correction_k=float(np.max(abs(current-seed))),gauss_points=gauss_points,
         overlay='tensor' if rectangular else 'convex polygon'))
