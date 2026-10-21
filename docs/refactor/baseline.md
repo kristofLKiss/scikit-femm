@@ -1139,3 +1139,42 @@ control checks). Figures include mesh, material and frozen-profile comparisons.
 The original 70 s dataset was not overwritten or relabeled. Full new temporal/
 thermal refinement and harmonic energy-equivalent BH transformation are not
 claimed. Final tests and per-file evidence are in `wp7-mesh-material-report.hu.md`.
+
+## Fresh article-data adaptive TEAM36 A, complete 0--80 s (2026-10-21)
+
+The requested run completed from uniform 20 C with paper Model A (C=20),
+paper transport data, conforming adaptive Q2 and cold/Curie/hot radial targets
+0.2/0.1/1 mm. Time steps: 0.2 s through 1 s, then 0.5 s through 80 s;
+12.5/25/49.5/62.5 s are exact accepted states. There are 164 states and
+127 remeshes. This is a new self-consistent article-data thermal prehistory,
+distinct from the previous frozen legacy-temperature refinement study.
+
+Peak power: 373271.98994 W at 17.5 s. Final full-billet power: 53738.77613 W;
+midplane axis/surface temperatures: 741.45228145 / 822.22238810 C. Full-billet
+induced energy: 12788804.14721 J; boundary outflow: 813462.08579 J;
+discrete BE storage: 11974704.08470 J; physical enthalpy rise: 11908901.24765 J.
+Relative integrated discrete/physical energy defects: 4.98856e-5 / 5.19523e-3.
+Full mass: 22.19535210 kg. P and E both include the axial factor two.
+
+Maximum EM/heat residuals: 9.99985e-7 / 9.99302e-9, below their 1e-6/1e-8
+limits. Maximum source-transfer error: 2.82635e-15; shared-DOF jump norm:
+3.20276e-21. Maximum remap enthalpy error: 1.14466e-11; overlay/native
+quadrature discrepancy: 1.00080e-7. Final EM/thermal DOFs: 51587 / 36905.
+
+During recovery, the global-only recycled linear solve check was shown to
+miss unresolved weak rows. Global plus row-scaled checks now require fresh
+LU when needed, at the unchanged 1e-12 linear tolerance. Real/complex failing
+counterexamples and the existing baselines pass: final full suite **388 tests
+in 187.43 s**, warnings treated as errors. No material or weak-form change.
+
+Limits: reference agreement is partial. At 62.5 s, Taxis/Tsurface are
+695.42536 / 814.94091 C, with the 770 C crossing at 18.12363 mm. The article
+raster suggests about 717 / 823--825 C and 16 mm. Early 12.5/25 s raw mu_r
+profiles still ripple. This single time grid does not establish temporal or
+spatial independence. The Table 3 energy (24.8 MJ) and visually integrated
+Fig. 6(a) area (about 13 MJ over 0--80 s) have an unresolved source
+normalization/integration-interval discrepancy; no reference value was altered.
+
+Artifacts: ignored `results/team36-a-adaptive1-80s-dt0p5/`; 60 verified
+PNG/PDF plots and 7 actual mapped mesh exports. Details, performance and
+per-file reporting: `team36-full-validation-results.hu.md`.

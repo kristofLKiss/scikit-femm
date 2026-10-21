@@ -508,3 +508,19 @@ as errors, no skips/failures. The completed 70 s benchmark retains original
 material arrays and weak forms. All NPZ/CSV/profile/plot artifacts were checked;
 results and temporary studies are ignored local outputs. No additional source
 deletion, reference-repository write, remote push or subsequent WP occurred.
+
+## Complete adaptive TEAM36 validation additions (2026-10-21)
+
+Paths below are relative to the repository root. Historical KEEP decisions
+and numerical outputs above are retained; no file is removed or moved.
+
+| File | Decision / purpose / consumers | Evidence, risk, destination and tests |
+|---|---|---|
+| `scikit_femm/benchmarks/team36_validation.py` | KEEP (new): complete-time Model A CLI, explicit observation schedule, spatial preset and failure/status ledger. Executed with `python -m`; used by its tests and plotting observation constants. | Full 80 s accepted run, schedule/CLI validation; remains benchmark infrastructure. Time-step independence is not inferred from convergence. |
+| `scikit_femm/benchmarks/team36_validation_plots.py` | KEEP (new): restore native snapshots, plot/export their actual meshes and fields, compute energy diagnostics. Called by validation CLI and tests. | Fingerprint/connectivity checks, small integration regression, 60 full-run plots and 7 mesh exports. Depends on deterministic topology restoration; raster comparisons remain approximate. |
+| `scikit_femm/solvers/recycling.py` | KEEP / corrected: shared callable used by TEAM36 EM/heat solves; now checks global and per-row error before accepting GMRES or direct recovery. | Two old-code failures prove weak-row defect; corrected real/complex regressions and all 388 cases pass. Extra LU cost is an explicit accuracy tradeoff; no physical change. |
+| `tests/test_team36_validation.py` | KEEP (new): ten schedule/preset/CLI/native-state/plot/export regression cases. Collected by pytest. | All ten and full suite pass. The short fixture does not stand in for the complete numerical run. |
+| `tests/test_recycling.py` | KEEP (new): real/complex two-equation weak-row regression. Collected by pytest. | Both fail before the correction and pass after; retains the existing smooth-matrix recycling tests. |
+
+These modules replace no supported entry point. Full per-file source and
+documentation reporting: `team36-full-validation-results.hu.md`.

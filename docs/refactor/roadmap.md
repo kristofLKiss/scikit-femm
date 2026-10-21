@@ -215,3 +215,16 @@ as part of the running validation.
 
 Current validation remains the priority. The owner's subsequent instruction
 will start this solver follow-up after the run and its assessment are closed.
+
+### Full adaptive validation closed
+
+The requested Model A adaptive_1 run completed through 80 s with 0.2 s steps
+through 1 s and 0.5 s thereafter, including all article observation times.
+There are 164 accepted states, 127 remeshes, 60 PNG/PDF artifacts and 7 actual
+mesh exports. Final regression: 388 passing tests. Numerical convergence and
+energy accounting are verified; early raw-permeability ripple, incomplete
+reference agreement and unproven mesh/time independence remain recorded limits.
+The article energy normalization/interval discrepancy is documented separately.
+See `team36-full-validation-results.hu.md` for measured results and per-file
+reporting. Sparse Newton/Jacobian implementation remains the next TODO; it has
+not started during this validation.

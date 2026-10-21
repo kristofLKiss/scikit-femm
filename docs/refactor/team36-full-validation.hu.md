@@ -118,3 +118,37 @@ után a 2,5 s-os elfogadott checkpointból folytatott fő futás túljutott a
 3 s-os állapoton, változatlan fizikai/nemlineáris toleranciákkal. A javítás
 előtti naplók megmaradnak, az új naplók `stdout-rowcheck.log` és
 `stderr-rowcheck.log`. A teljes 80 s-os validáció még nincs lezárva.
+
+### A közölt energia és teljesítménygörbe konzisztenciája
+
+A felhasználó felvetette a félhossz/teljes hossz közötti kettes szorzót.
+Az aktuális kódútvonalon a veszteségintegrál a 0,5 m hosszú modellre számol,
+`2*pi*r` forgásszimmetrikus térfogatsúllyal, RMS fázorokból. A jelentett
+teljesítmény `2*loss.total`, az energia pedig **ugyanennek a már kétszerezett
+teljesítménynek** a lépésenkénti időintegrálja. A teljes rúd hossza 1 m,
+térfogata 0,002827433388 m³, tömege 22,1953521 kg. Nincs külön hiányzó kettes
+az energiafrissítésben.
+
+A 75 s-os mentett állapotig a naplózott energia **12,5183953119 MJ**.
+A `diagnostics.csv` teljesítményeinek független bal oldali időintegrálja ezzel
+egyezik; a legnagyobb intervallumonkénti eltérés 9,17e-10 J. A trapézösszeg
+12,4827058488 MJ. Ez a saját P/E könyvelés konzisztenciájának ellenőrzése,
+nem az időbeli pontosság teljes bizonyítéka.
+
+A cikk 6(a) ábrájáról durván, 5 s-onként szemmel leolvasott A/C=20 görbe
+0–80 s-os trapézterülete körülbelül **13 MJ**. Ez kizárólag raszteres becslés,
+nem pontos digitalizált referencia. A 3. táblázat 24,8 MJ-ja 80 s alatt
+**310 kW átlagteljesítményt** igényelne, miközben az ábra a folyamat nagy részén
+jóval ez alatti teljesítményt mutat. Ha a táblázat ugyanarra a 0–80 s-os
+folyamatra vonatkozik, eltér a teljesítményábrától. Extra kettes normalizálás,
+eltérő integrálási intervallum vagy más közlési hiba jelenleg hipotézis;
+a táblázatot nem korrigáljuk és a fizikai modellt nem skálázzuk hozzá.
+
+## Lezárás
+
+A 0,5 s-os futás és a teljes plotcsomag elkészült: 80 s, 164 állapot,
+127 újrahálózás, 30 PNG + 30 PDF + 7 tényleges mesh-export. Az utolsó teljes
+tesztkör 388/388 sikeres. A végső értékek, energiaértékelés, referenciaeltérések,
+nyers mu_r-hullámosság és teljes fájlonkénti jelentés:
+`team36-full-validation-results.hu.md`. A korábbi „még folyamatban” megjegyzések
+az indulási és helyreállítási mérföldkövek történeti állapotát írják le.

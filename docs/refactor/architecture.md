@@ -580,3 +580,25 @@ variable nodal histories are not represented as a fixed rectangular array.
 
 Validation and limits, including a frozen legacy-T continuation rather than a
 new article-data prehistory, are in `wp8-curie-remeshing.md` / `wp8-report.hu.md`.
+
+## Complete article-time validation and weak-row linear checks
+
+`benchmarks.team36_validation` is the reproducible full-run entry point. Its
+explicit two-stage schedule includes article observation times as solve steps;
+its selected parameters reproduce the accepted adaptive_1 spatial controls.
+It delegates to the existing adaptive runner, records the plan/status, and
+calls `team36_validation_plots` after successful numerical completion.
+
+The plotting module restores saved native mesh coordinates and connectivity,
+checks the fingerprint and DOF ordering, and evaluates the saved fields without
+another EM solve or field transfer. Each plotted state owns its mesh. It emits
+article counterparts, field/solver/remap diagnostics, actual Gmsh mesh exports,
+and separate discrete-BE versus physical-enthalpy energy accounting. The fresh
+0--80 s article-data run is complete; it supersedes the earlier lack of a full
+adaptive prehistory without replacing the historical frozen-state experiment.
+
+`RecycledLUSolver` now checks both global and row-scaled linear backward error.
+Weakly excited rows must satisfy the existing linear tolerance; otherwise the
+current matrix is refactorized and checked again. This changes linear accuracy
+validation, not assembly, material laws, nonlinear tolerances or mesh identity
+rules. Consistent sparse magnetic Newton tangents remain a recorded follow-up.
