@@ -124,3 +124,31 @@ Picard-visszaesés nem történt. Ez validálja a szükséges állapotátadást 
 Curie-környéki oldást ezen a rövid intervallumon; teljes tér/időkonvergenciát
 vagy a teljes 80 s-os új hőtörténetet nem igazolja. Az ellenőrzések helye:
 `results/wp9-envelope-14s-probe/` és `results/wp9-envelope-curie-probe/`.
+
+## Új, hideg állapotból indított 0–80 s-os futás
+
+Indítás: **2026-10-21 18:06:47 +02:00**, forrás-checkpoint: **`ce010b4`**,
+ág: `work/wp9-robust-penetration-envelope`, Python PID: `25956`.
+Eredménykönyvtár: `results/team36-a-newton-envelope-80s-dt0p5/`.
+Az indítási adatok a könyvtár `launch.json`, az összes paraméter és explicit
+időpont a `metadata.json` fájljában szerepelnek.
+
+A futás paper-a anyagot, változatlan anyagadatokat, mágneses és hőtani Newton-
+megoldást és `penetration-envelope` hálószabályt használ. A kezdeti hőmérséklet
+egységesen 20 °C; a régi elfogadott futás t=0 mágneses állapota csak ellenőrzött
+induló becslés. Az időlépés 1 s-ig 0,2 s, utána 0,5 s; a cikk 12,5, 25, 49,5 és
+62,5 s-os időpontjai külön időlépések. A numerikus szakaszt a teljes plot/export
+követi. A tízpercenkénti önellenőrző értesítés kézbesítését ténylegesen
+ellenőriztük.
+
+Az első állapotjelentés készítésekor a futás **16,5 s-ig jutott**, 37 elfogadott
+állapottal és kizárólag a kezdeti hálóváltással. A háló 48393 mágneses és 34465
+hőtani DOF-ot tartalmazott. Az utolsó teljesítmény 366398,13 W; a mágneses
+Newton 2 lépésben 9,74154·10⁻⁷ reziduumot ért el, Picard-visszaesés nélkül.
+A hőtani Newton 3 lépésének reziduuma 5,28626·10⁻¹⁶, a relatív hőmérleghiba
+2,09937·10⁻¹². A forrásátadás relatív hibája 9,53·10⁻¹⁶, az interfész-jump nulla.
+
+Ez futás közbeni mérés: **a teljes 80 s még nem fejeződött be**, a végső energia,
+futási idő és referencia-összehasonlítás ekkor még nem áll rendelkezésre.
+A reprodukálható kód teljes regressziója 534/534 sikeres teszt; a háttérfutás
+eredményei és ideiglenes ellenőrző fájljai nem kerülnek Gitbe.
