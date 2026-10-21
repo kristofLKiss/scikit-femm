@@ -552,3 +552,10 @@ volume inverse and verifies complex values/gradients. Post-EM current-sigma
 and cold-seed/CLI regressions extend test_penetration_mesh.py. All 520 tests
 pass in 181.34 s. No source file is removed or moved. The full per-file and
 failed-launch disclosure is in wp9-report.hu.md.
+
+
+Final WP9 monitor follow-up modifies only team36_front.py and its penetration
+tests plus documentation: retain adequate grids using per-cell density, bound
+integer-count overrefinement, integrate size jumps exactly. KEEP both paths;
+consumers remain the adaptive benchmark and pytest. All 526 tests pass; the
+full-size 7 s restart passes. No extra source file, move or deletion.

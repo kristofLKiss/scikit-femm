@@ -18,6 +18,28 @@ class ConstantLaw:
     def reluctivity(self,*,n_elements,**fields):return np.full(n_elements,1/(MU0*20))
 
 
+@pytest.mark.parametrize('cells,retained',[(29,False),(30,True),(31,True),(32,True),(40,False)])
+def test_density_retention_resolves_cells_and_bounds_overrefinement(cells,retained):
+    from scikit_femm.benchmarks.team36_front import _penetration_density_retained
+    r=np.linspace(0,.03,301)
+    samples=[(np.full(len(r),.001),r/.001)]*2
+    rows=np.tile(np.linspace(0,.03,cells+1),(2,1))
+    assert _penetration_density_retained(r,samples,rows,30)==retained
+
+
+def test_density_chart_integrates_monitor_jumps_exactly():
+    from scikit_femm.benchmarks.team36_front import _density_chart,_penetration_density_retained
+    r=np.array([0.,.01,.02,.03]);h=np.array([.01,.01,.005,.005])
+    edges,cumulative=_density_chart(r,h)
+    assert cumulative[-1]==pytest.approx(4.5)
+    # End-trace seed: two coarse cells, four fine cells. Every cell resolves
+    # the exact monitor, including those adjacent to the 15 mm size jump.
+    row=np.r_[np.linspace(0,.015,3)[:-1],np.linspace(.015,.03,5)]
+    assert _penetration_density_retained(r,[(h,np.zeros_like(r))],[row],6)
+    equidistributed=np.interp(np.linspace(0,4.5,7),cumulative,edges)
+    np.testing.assert_allclose(np.diff(np.interp(equidistributed,edges,cumulative)),.75,atol=1e-14)
+
+
 def test_exact_cold_band_and_hot_side_allowance():
     p=Team36Parameters();r=np.linspace(0,p.radius_m,301)
     sigma=lambda t:np.full(np.shape(t),2e6)

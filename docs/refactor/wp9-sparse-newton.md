@@ -152,3 +152,31 @@ All physical/discretization parameters must match (solver names may differ),
 and every thermal DOF must equal the uniform initial temperature. Rebuild the
 penetration mesh and solve EM again before accepting power or stepping heat.
 This transfers no heated prehistory and does not freeze an old magnetic field.
+
+## Density-based grid retention
+
+The initial penetration run stopped after 6.5 s because an EM/mesh correction
+cycle exhausted its eight-attempt budget. Requiring an identical newly rounded
+radial cell count prevents retaining an otherwise adequate grid. Penetration
+mode now checks each old radial cell against the new monitor:
+
+`integral(cell) dr/h(r,z) <= 1 + floating-point roundoff`.
+
+Integrate the sampled piecewise-constant size monitor exactly, with jumps at
+midpoints between samples; use that same chart for row equidistribution.
+Interpolating cumulative values only at the original samples smears a size
+jump and can falsely reject a cell adjacent to it. Temperature mode remains
+unchanged. This refines the density bookkeeping of the existing row mesher.
+
+Bound retained cell count by the globally requested count plus two cells per
+constant-size band on the end trace. This is the bound from even-count rounding
+and the transfinite two-cell minimum, rather than a physical tolerance. Thus
+slightly different integer requests do not force remeshing, underresolved
+cells are rejected, and a substantially overresolved hot region is coarsened.
+The eight-attempt failure gate and the nonlinear residual gate remain intact.
+
+Validation includes underresolved/adequate/rounding-overhead/overresolved grids,
+exact integration across a size jump, and an isolated full-size restart through
+the previously failing 7 s state. For the final 80 s comparison, run from t=0
+with the final monitor so the adaptive policy is reproducible over the entire
+history; preserve the earlier accepted prefix and failed attempts separately.

@@ -222,3 +222,39 @@ elfedésével javítjuk. Egy finomítási szint még nem teljes konvergenciavizs
 A háromgörbés, simítás nélküli összehasonlító plot frissült ugyanazon a
 `early-check/cold_mesh_comparison.png` / `.pdf` útvonalon. A fő 80 s-os futás
 paraméterei változatlanok; az ellenőrzéskor 6,5 s-nál járt, hibakimenet nélkül.
+
+### Hálómegtartás: nagy hálós korrekció és ellenőrzés
+
+A v2 futás a 6,5 s-os elfogadott állapot után a nyolc EM/háló korrekciós
+kísérlet kimerülése miatt leállt. A következő, nem stabilizált állapot nem
+került a checkpointba. A korábbi hálómegtartás azonos cellaszámot és kis
+csomópontmozgást igényelt; az egész/páros cellaszámra kerekítés kismértékben
+változó kérését ezért nem tudta megfelelően kezelni.
+
+A penetrációs mód most minden megtartandó cellára ellenőrzi az új monitor
+`∫dr/h ≤ 1` feltételét, csak lebegőpontos kerekítési ráhagyással. A célméret
+ugrásainak integrálját és az elosztott sorokat ugyanazon pontos, szakaszonként
+állandó sűrűségdiagram adja. Az engedett cellaszámtöbblet legfeljebb két cella
+a végső él minden konstans célméretű sávjára: ez a párosra kerekítés és a
+kételemű minimum kombinatorikus kerete. A jelentősen túlsűrített meleg hálót
+ez nem tartja meg. Fizikai anyagtörvény vagy reziduumtolerancia nem változott.
+
+A `team36_front.py` és `test_penetration_mesh.py` kapta ezt a kiegészítést;
+a dokumentációkban a tényleges szabály és a futási állapot frissült. Új
+fájlmozgatás, fájltörlés, referenciaadat-frissítés nem történt.
+
+Az eredeti 6,5 s-os checkpoint másolatából külön lefuttatott nagy hálós
+újraindítási próba **7 s-ig sikeres**, a végleges pontos sűrűségdiagrammal is:
+
+- EM DOF: **32585**, teljes billet P: **268622,75945 W**;
+- EM: 3 Newton-lépés, reziduum **7,28835·10⁻¹¹**, Picard-visszaesés nélkül;
+- hő: 2 Newton-lépés, reziduum **6,25691·10⁻⁹**;
+- hőmérleg relatív hibája **6,63285·10⁻⁷**;
+- konzervatív forrásátadás relatív hibája **8,67·10⁻¹⁶**, interfész-jump nulla.
+
+A korábbi sűrűségdiagram-változat teljes köre 525/525 sikeres teszt,
+190,56 s. A végleges diagram új méretugrás-tesztjével bővített teljes kör
+eredménye és az új, végig ugyanazon monitorral készülő 80 s-os indítás
+a következő záró bejegyzésben szerepel. A v2 6,5 s-os adatai érvényes
+korábbi hálóval készült megoldások, de a végső reprodukálható referenciasor
+a végleges monitorral 0 s-tól készül; az összehasonlító próbák megmaradnak.

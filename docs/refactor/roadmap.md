@@ -254,3 +254,11 @@ current sigma(T) for immediate loss evaluation. A fresh corrected v2 80 s
 run is launched with an explicitly checked uniform-cold magnetic initial
 guess, Newton in both physics, and the penetration monitor. This is a running
 validation, not a completed new energy baseline. No subsequent WP is started.
+
+
+The final penetration grid-retention gate checks integral dr/h <= 1 per cell
+and bounds overrefinement by the even transfinite count overhead. An exact
+piecewise-constant density chart handles monitor jumps. This resolves the
+full-size 7 s restart test; all 526 cases pass in 168.65 s. The final full
+80 s run starts from t=0 under this one policy. See wp9-report.hu.md for
+its active directory, numerical progress and preserved failed attempts.

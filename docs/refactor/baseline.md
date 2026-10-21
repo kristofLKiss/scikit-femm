@@ -1214,3 +1214,13 @@ full-size launch failed at facet initialization before accepting a state; it
 is preserved separately and is not a numerical reference. The corrected v2
 run starts with uniform 20 C and only uses old t=0 A as a Newton initial guess.
 It rebuilds the penetration mesh and re-solves EM. See wp9-report.hu.md.
+
+
+### WP9 final monitor checkpoint
+
+Final density retention and exact piecewise-constant monitor integration:
+**526 passed in 168.65 s**, warnings as errors, zero failures/skips. A copied
+full-size 6.5 s checkpoint advances through the previously failing 7 s state
+with EM residual 7.28835e-11 and heat residual 6.25691e-9. The 80 s reference
+is restarted from uniform T0 with the final monitor to preserve reproducible
+adaptive history. Earlier attempts remain separate, not complete baselines.

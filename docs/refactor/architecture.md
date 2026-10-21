@@ -627,3 +627,10 @@ thin quad edges. Native gradient/normal/measure assembly and shared DOFs remain
 unchanged. Post-EM label updates preserve each cell's current conductivity.
 An optional uniform-cold snapshot provides only an EM initial guess after
 parameter/T0 checks; the new mesh and EM solution are always recomputed.
+
+
+Penetration grid retention uses the actual normalized cell density integral
+with an exact piecewise-constant monitor chart. Integer-count overhead is
+bounded by two cells per end-trace size band, permitting later hot coarsening.
+The previous temperature monitor, material MeshPolicy API, nonlinear residual
+gate and eight-correction failure budget remain unchanged.
