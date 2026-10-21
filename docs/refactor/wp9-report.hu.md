@@ -160,3 +160,65 @@ megoldás készül. Felfűtött termikus előtörténetet ez nem örökít át.
 A célzott interfész/penetráció/remesh kör a javítás után **62 sikeres teszt**,
 38,53 s. A teljes kör újrafuttatása és a javított nagy futás újraindítása
 a következő végrehajtási bejegyzésben szerepel.
+
+## Javított végrehajtás — aktív futás
+
+A `d570849` forrás-checkpoint végső teljes ellenőrzése: **520/520 teszt sikeres**,
+181,34 s, figyelmeztetések hibaként kezelve, nulla skip/hiba. A célzott
+interfész/CLI/penetráció kör 47/47 tesztje 32,81 s alatt sikerült.
+
+A javított 80 s-os futás 2026-10-21 **14:38:17** helyi időben indult,
+PID **18080**, kimenete:
+`results/team36-a-newton-penetration-80s-dt0p5-v2/`.
+Az indítás az előző parancshoz hozzáadja:
+`--cold-seed results/team36-a-adaptive1-80s-dt0p5`.
+Minden kezdeti hőmérséklet 20 °C; a seed kizárólag a mágneses Newton
+kezdőbecslése. Az új hálón új EM-megoldás és tényleges sávkorrekció történt.
+A két induló hálóesemény után az első elfogadott állapot:
+
+- P = **184815,1770 W**, EM DOF = **32381**;
+- mágneses reziduum **3,67168·10⁻¹⁰**, 2 Newton-lépés, 6,40 s;
+- kezdeti hőmérséklet a tengelyen/felületen egyaránt 20 °C;
+- 0,2 és 0,4 s-nál 3 EM és 2 hőtani Newton-lépés, Picard-visszaesés nélkül;
+- 0,4 s-nál mágneses reziduum 5,45289·10⁻¹⁰, hőtani 3,61804·10⁻¹¹;
+  teljesítmény 194579,3158 W, felületi T = 66,3764 °C.
+
+A vizsgált hideg középsíkban δ = **1,18823 mm**; a finom sáv
+**[27,62354; 30] mm**, belső finom celláinak legnagyobb radiális szélessége
+**0,097553 mm**. A z=250 mm-es sorban δ=1,18996 mm; a billet végén
+δ=0,212245 mm. Ez a térfüggő skin-depth monitor eltér a korábbi állandó
+0,5 mm-es külső héjtól. A maximum rekonstruált hideg μr továbbra is **601**.
+
+Nyers, simítás nélküli hideg összevetés készült:
+`early-check/cold_mesh_comparison.png` és `.pdf`, mellette JSON-metrikák.
+A Bz-ugrás RMS-e 0,131749 T-ról 0,102397 T-ra csökkent. A pontbeli és
+összeállított P0 μ közti maximális eltérés 182,546-ról 103,208-ra csökkent.
+A görbe továbbra is cakkos; a teljes variáció többlete még nőtt is, ezért
+nem állítható, hogy a probléma megoldódott vagy a háló már konvergens.
+Az új hideg teljesítmény kb. 0,29%-kal alacsonyabb; a megváltozott háló
+hatása külön kezelendő a régi hálókon igazolt solveregyezéstől.
+
+Felezett radiális célméretű külön hideg ellenőrzés is indult az
+`early-check/refined_half/` alatt. Ez nem változtatja meg a futó 80 s-os
+eset hálóparamétereit. A teljes időtartomány, a későbbi Curie-front és az
+energiabázis a folytatódó futás után értékelhető. Az új munkamenetbeli
+tízperces monitor a v2 mappát figyeli; a régi hibás indítás monitorja leállt.
+
+### Hideg radiális finomítási próba befejezve
+
+A külön, felezett radiális célméretű futás 0 és 0,01 s állapota konvergált.
+A hideg állapotban 326 radiális cella volt az eredeti új monitor 166 cellája
+helyett. A Bz-ugrás RMS-e **0,0527421 T**, közel fele a 0,102397 T-nak;
+a pontbeli/összeállított μ maximális eltérése **53,5135**, a korábbi
+103,208 helyett. A hideg teljesítmény **184919,1523 W**, kb. **0,056%**
+eltérés az új alapháló 184815,1770 W-jától. A μ teljes variációtöbblete
+2519,62-ről 2144,40-re csökkent, de a nyers görbe nem vált simává.
+
+Ez közvetlen bizonyíték radiális diszkretizációs összetevőre. Az elemenkénti
+P0 anyagkiértékelés és a H1 potenciálból rekonstruált, elemenként ugró
+gradiens meglévő viselkedése megmaradt. A Jacobi direkcionális ellenőrzése
+és a meshfüggő ugráscsökkenés alapján ezt nem egy hibás Newton-derivált
+elfedésével javítjuk. Egy finomítási szint még nem teljes konvergenciavizsgálat.
+A háromgörbés, simítás nélküli összehasonlító plot frissült ugyanazon a
+`early-check/cold_mesh_comparison.png` / `.pdf` útvonalon. A fő 80 s-os futás
+paraméterei változatlanok; az ellenőrzéskor 6,5 s-nál járt, hibakimenet nélkül.

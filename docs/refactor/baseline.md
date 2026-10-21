@@ -1202,3 +1202,15 @@ All use sparse element tangents without Picard fallback. Jacobian nonzeros:
 states are below 1.30e-7. The new penetration-mode run includes the requested
 extra hot-side delta allowance and is a separate spatial experiment.
 Full-run status and limitations: `wp9-report.hu.md`.
+
+
+### WP9 integration follow-up
+
+Final source checkpoint d570849: **520 passed in 181.34 s**, warnings as errors,
+zero failures/skips. Additional regressions cover current conductivity after
+post-EM relabeling, stretched native facet initialization without volume inverse,
+validated uniform-cold magnetic seeding and both-physics CLI routing. The first
+full-size launch failed at facet initialization before accepting a state; it
+is preserved separately and is not a numerical reference. The corrected v2
+run starts with uniform 20 C and only uses old t=0 A as a Newton initial guess.
+It rebuilds the penetration mesh and re-solves EM. See wp9-report.hu.md.

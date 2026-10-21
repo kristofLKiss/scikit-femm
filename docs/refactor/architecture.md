@@ -619,3 +619,11 @@ hot side; a cold surface starts fine. Existing row mapping, Gmsh policies and
 enthalpy remapping retain geometry/transfer responsibilities. Temperature-based
 refinement remains reproducible. Design: `wp9-sparse-newton.md`; per-file
 validation and limits: `wp9-report.hu.md`.
+
+
+The conforming observer reuses its existing exact straight-edge reference chart
+also for native facet initialization, avoiding volume-inverse iteration on
+thin quad edges. Native gradient/normal/measure assembly and shared DOFs remain
+unchanged. Post-EM label updates preserve each cell's current conductivity.
+An optional uniform-cold snapshot provides only an EM initial guess after
+parameter/T0 checks; the new mesh and EM solution are always recomputed.

@@ -243,3 +243,14 @@ at the cold outer surface, with an additional delta on its hot side. The old
 temperature monitor remains reproducible. The new run uses 0.2 s through 1 s
 and 0.5 s thereafter, including exact article times. Execution status and
 changed files: `wp9-report.hu.md`. No subsequent work package is started.
+
+
+### WP9 final integration gate
+
+Checkpoint d570849 passes all 520 tests (181.34 s). The initial full-size
+launch exposed a facet inverse initialization failure; the existing exact
+straight-edge chart now handles that initialization as well. Relabeling keeps
+current sigma(T) for immediate loss evaluation. A fresh corrected v2 80 s
+run is launched with an explicitly checked uniform-cold magnetic initial
+guess, Newton in both physics, and the penetration monitor. This is a running
+validation, not a completed new energy baseline. No subsequent WP is started.

@@ -542,3 +542,13 @@ Original material-table and pre-extraction AST reference digests are retained.
 New derivative APIs and three independently tested boundary execution fixes are
 projected out of old AST equality; original material evaluation and weak forms
 remain protected by the old digest. No supported consumer is removed.
+
+
+WP9 integration follow-up: KEEP scikit_femm/mesh/trace.py and conforming.py;
+the existing straight-facet chart is shared with native facet initialization.
+Consumers remain trace builders and TEAM36 interfaces. A new stretched-quad
+regression in tests/test_interfaces.py proves operation without the iterative
+volume inverse and verifies complex values/gradients. Post-EM current-sigma
+and cold-seed/CLI regressions extend test_penetration_mesh.py. All 520 tests
+pass in 181.34 s. No source file is removed or moved. The full per-file and
+failed-launch disclosure is in wp9-report.hu.md.
