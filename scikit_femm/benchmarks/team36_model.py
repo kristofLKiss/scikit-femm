@@ -324,6 +324,39 @@ class Team36Setup:
     mesh_report: dict
     conductivity: object = steel_sigma_from_temperature_k
     cp_primitive: object = None
+    billet_names: tuple = BILLET_NAMES
+    patch_layout: tuple = ()
+
+
+@dataclass(frozen=True)
+class BilletPatch:
+    """A mesh region of the same steel, never a phase-specific material law."""
+    name: str
+    bounds: tuple
+    dr_m: float
+    dz_m: float
+    phase: str = 'cold'
+
+
+def validate_billet_patches(p, patches):
+    """Require a complete Cartesian partition, before touching Gmsh state."""
+    patches=tuple(patches)
+    if not patches or len({v.name for v in patches})!=len(patches):
+        raise ValueError('Billet patch names must be nonempty and unique.')
+    for v in patches:
+        if (not v.name.startswith('billet_') or len(v.bounds)!=4
+                or not np.all(np.isfinite(v.bounds)) or not np.isfinite(v.dr_m)
+                or not np.isfinite(v.dz_m) or min(v.dr_m,v.dz_m)<=0
+                or not (0<=v.bounds[0]<v.bounds[2]<=p.radius_m)
+                or not (0<=v.bounds[1]<v.bounds[3]<=p.half_length_m)):
+            raise ValueError('Require positive mesh sizes and valid billet rectangles.')
+    xs=sorted({x for v in patches for x in (v.bounds[0],v.bounds[2])})
+    zs=sorted({z for v in patches for z in (v.bounds[1],v.bounds[3])})
+    expected={(a,b,c,d) for a,c in zip(xs[:-1],xs[1:]) for b,d in zip(zs[:-1],zs[1:])}
+    if (xs[0]!=0 or xs[-1]!=p.radius_m or zs[0]!=0 or zs[-1]!=p.half_length_m
+            or len(patches)!=len(expected) or {tuple(v.bounds) for v in patches}!=expected):
+        raise ValueError('Billet patches must tile a complete Cartesian partition without overlap.')
+    return patches
 
 
 def _rectangle(geometry, bounds):
@@ -335,10 +368,12 @@ def _rectangle(geometry, bounds):
     return lines
 
 
-def mesh_policy(p, bounds):
+def mesh_policy(p, bounds, *, radial_size=None, axial_size=None):
     r0, z0, r1, z1 = bounds
     dr = p.skin_dr_m if r0 > 0 else p.core_dr_m
     dz = p.end_dz_m if z0 > 0 else p.bulk_dz_m
+    dr=dr if radial_size is None else radial_size
+    dz=dz if axial_size is None else axial_size
     nx,ny=ceil((r1-r0)/dr),ceil((z1-z0)/dz)
     if p.mesh_cell_type=='quad':
         nx,ny=2*ceil(nx/2),2*ceil(ny/2)
@@ -349,8 +384,12 @@ def mesh_policy(p, bounds):
             recombine=p.mesh_cell_type=='quad', nonrectangular='error'),**extra)
 
 
-def build_team36(params=None, *, output_directory='.', verbose=0):
+def build_team36(params=None, *, output_directory='.', verbose=0, billet_patches=None):
     p = params or Team36Parameters()
+    layout=() if billet_patches is None else validate_billet_patches(p,billet_patches)
+    patches={v.name:v.bounds for v in layout} if layout else p.patches
+    custom={v.name:v for v in layout}
+    billet_names=tuple(patches)
     sigma=paper_conductivity if p.property_source=='paper' else steel_sigma_from_temperature_k
     def magnetic_model():
         if p.material_model=='paper-a':
@@ -367,9 +406,15 @@ def build_team36(params=None, *, output_directory='.', verbose=0):
     far = _rectangle(geometry, (0, 0, p.air_radius_m, p.air_height_m))
     # A conforming 2x2 rectangular decomposition, with no duplicated interior edges.
     r, z = p.radius_m-p.skin_width_m, p.half_length_m-p.end_width_m
-    for a, b in [((0,p.half_length_m),(p.radius_m,p.half_length_m)),
+    edges=[((0,p.half_length_m),(p.radius_m,p.half_length_m)),
                  ((p.radius_m,0),(p.radius_m,p.half_length_m)),
-                 ((r,0),(r,p.half_length_m)), ((0,z),(p.radius_m,z))]:
+                 ((r,0),(r,p.half_length_m)), ((0,z),(p.radius_m,z))]
+    if layout:
+        xs=sorted({v.bounds[0] for v in layout if v.bounds[0]>0})
+        zs=sorted({v.bounds[1] for v in layout if v.bounds[1]>0})
+        edges=edges[:2]+[((x,0),(x,p.half_length_m)) for x in xs]+[
+            ((0,y),(p.radius_m,y)) for y in zs]
+    for a,b in edges:
         geometry.add_line(Line(Node(*a), Node(*b)))
     copper_labels, air_labels = [], []
     for i in range(p.half_turns):
@@ -390,10 +435,11 @@ def build_team36(params=None, *, output_directory='.', verbose=0):
         em.add_boundary(a0)
         for line in (far[1], far[2], far[3]):
             em.set_boundary_definition_segment(line.selection_point(), a0)
-        for name, bounds in p.patches.items():
+        for name, bounds in patches.items():
+            sizing={} if name not in custom else dict(radial_size=custom[name].dr_m,axial_size=custom[name].dz_m)
             mat = MagneticMaterial(material_name=name, constitutive_model=magnetic_model(),
                 Sigma=float(sigma(p.initial_temperature_c+273.15)),
-                mesh_size=p.bulk_dz_m, mesh_policy=mesh_policy(p,bounds))
+                mesh_size=p.bulk_dz_m, mesh_policy=mesh_policy(p,bounds,**sizing))
             em.add_material(mat)
             em.define_block_label(Node((bounds[0]+bounds[2])/2,(bounds[1]+bounds[3])/2), mat)
         copper = MagneticMaterial(material_name='copper', constitutive_model=LinearIsotropicModel(MU0),
@@ -415,7 +461,7 @@ def build_team36(params=None, *, output_directory='.', verbose=0):
         if gmsh.isInitialized():
             gmsh.finalize()
         em.gmsh_initialised = False
-    cells = np.sort(np.concatenate([em.skmesh.subdomains[name] for name in BILLET_NAMES]))
+    cells = np.sort(np.concatenate([em.skmesh.subdomains[name] for name in billet_names]))
     thermal_mesh = em.skmesh.restrict(cells, skip_boundaries=True)
     thermal_mesh = thermal_mesh.with_boundaries({
         'axis': lambda x: np.isclose(x[0],0,rtol=0,atol=1e-10),
@@ -427,7 +473,7 @@ def build_team36(params=None, *, output_directory='.', verbose=0):
         constitutive_model=Team36PaperThermalModel(rho=p.density_kg_m3) if p.property_source=='paper' else TemperatureDependentThermalModel(Tax_lambda=TEAM36_LAMBDA_T_C,
             lambdaval=TEAM36_LAMBDA_W_MK, Tax_cp=TEAM36_CP_T_C, cpval=TEAM36_CP_J_KGK,
             rho=p.density_kg_m3, temperature_unit='K'), q=source,
-        mesh_size=p.bulk_dz_m, mesh_policy=em.materials[name].mesh_policy) for name in BILLET_NAMES}
+        mesh_size=p.bulk_dz_m, mesh_policy=em.materials[name].mesh_policy) for name in billet_names}
     boundaries = {'axis': Boundary('axis', HeatFluxModel(0)), 'midplane': Boundary('midplane', HeatFluxModel(0)),
         'surface': Boundary('surface', SurfaceLoss(70)), 'end': Boundary('end', SurfaceLoss(25))}
     heat = HeatProblem(skmesh=thermal_mesh, elemtype=em.elemtype, materials=materials,
@@ -436,18 +482,29 @@ def build_team36(params=None, *, output_directory='.', verbose=0):
     heat.stiffness=CellCoefficientForm(heat.stiffness,'k')
     heat.mass=CellCoefficientForm(heat.mass,'rho_cp')
     basis = Basis(em.skmesh, em.elemtype)
-    interfaces = [build_conforming_interface(basis,a,b,metric=InterfaceMetric('axisymmetric')) for a,b in
-        [('billet_core','billet_skin'), ('billet_end_core','billet_end_skin'),
-         ('billet_core','billet_end_core'), ('billet_skin','billet_end_skin')]]
+    pairs=[('billet_core','billet_skin'), ('billet_end_core','billet_end_skin'),
+           ('billet_core','billet_end_core'), ('billet_skin','billet_end_skin')]
+    if layout:
+        pairs=[]
+        for i,a in enumerate(billet_names):
+            x0,y0,x1,y1=patches[a]
+            for b in billet_names[i+1:]:
+                u0,v0,u1,v1=patches[b]
+                if (((x1==u0 or u1==x0) and min(y1,v1)>max(y0,v0)) or
+                    ((y1==v0 or v1==y0) and min(x1,u1)>max(x0,u0))):
+                    pairs.append((a,b))
+    interfaces = [build_conforming_interface(basis,a,b,metric=InterfaceMetric('axisymmetric')) for a,b in pairs]
     report = {'em_cells': int(em.skmesh.nelements), 'em_dofs': int(basis.N),
         'thermal_cells': len(cells), 'thermal_dofs': int(Basis(thermal_mesh,heat.elemtype).N),
         'order': p.order, 'cell_type':em.mesh_cell_type, 'patches':{}}
-    for name,bounds in p.patches.items():
+    for name,bounds in patches.items():
         nodes = em.skmesh.p[:,np.unique(em.skmesh.t[:,em.skmesh.subdomains[name]])]
         axes = [np.unique(np.round(nodes[axis],12)) for axis in (0,1)]
         report['patches'][name] = {'radial_cells':len(axes[0])-1,'axial_cells':len(axes[1])-1,
             'dr_max_m':float(np.max(np.diff(axes[0]))),'dz_max_m':float(np.max(np.diff(axes[1])))}
     if p.mesh_sizing=='graded':
         report['transition']=em.mesh_transition_report
+    if layout:
+        report['layout']=[dict(name=v.name,bounds=v.bounds,dr_m=v.dr_m,dz_m=v.dz_m,phase=v.phase) for v in layout]
     return Team36Setup(p,em,heat,cells,source,geometry,boxes,interfaces,report,
-                       sigma,paper_cp_primitive if p.property_source=='paper' else None)
+                       sigma,paper_cp_primitive if p.property_source=='paper' else None,billet_names,layout)

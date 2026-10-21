@@ -59,7 +59,7 @@ def solve_magnetic_state(setup, temperature, previous=None, *, linear_solver=Non
     temperatures = np.full(em.skmesh.nelements, p.initial_temperature_c+273.15)
     temperatures[setup.em_cells] = setup.heat.compute_T_elem(temperature)
     em.fields['T'] = temperatures
-    for name in BILLET_NAMES:
+    for name in setup.billet_names:
         em.materials[name].Sigma = setup.conductivity(
             temperatures[em.skmesh.subdomains[name]])
     solver = Solver(em, initial_solution=previous, max_iter=p.max_iter,
@@ -92,7 +92,7 @@ def radial_profile(setup, temperature, field, *, count=601):
     local_cells = setup.heat.skmesh.element_finder()(*points)
     bq = MagneticFieldEvaluator(Basis(setup.em.skmesh,setup.em.elemtype),geomtype='axi').at_points(
         field, points, cells=setup.em_cells[local_cells])['Bmag']
-    model = setup.em.materials[BILLET_NAMES[0]].constitutive_model
+    model = setup.em.materials[setup.billet_names[0]].constitutive_model
     mu = 1/(MU0*model.reluctivity(n_elements=count, Bmag=bq,T=tq))
     return dict(radius_m=r, temperature_c=tq-273.15, mu_r=mu, b_rms_t=bq)
 
@@ -291,11 +291,30 @@ def main(argv=None,*,defaults=None):
     parser.add_argument('--growth-rate',type=float,default=.3)
     parser.add_argument('--model-c',type=float,default=20.)
     parser.add_argument('--alpha',type=float,default=6.)
+    parser.add_argument('--adaptive',action='store_true',help='Follow the thermal transition with conforming quads.')
+    parser.add_argument('--cold-dr',type=float,default=.0002)
+    parser.add_argument('--transition-dr',type=float,default=.00005)
+    parser.add_argument('--hot-dr',type=float,default=.001)
+    parser.add_argument('--front-guard',type=float,default=.0003)
+    parser.add_argument('--transition-below',type=float,default=50.)
+    parser.add_argument('--transition-above',type=float,default=30.)
     parser.set_defaults(**(defaults or {}))
     args = parser.parse_args(argv)
     p=Team36Parameters(material_model=args.material,property_source=args.properties,
-        mesh_cell_type=args.mesh,mesh_sizing=args.sizing,mesh_growth_rate=args.growth_rate,
+        mesh_cell_type='quad' if args.adaptive else args.mesh,
+        mesh_sizing='graded' if args.adaptive else args.sizing,mesh_growth_rate=args.growth_rate,
         model_c=args.model_c,model_alpha=args.alpha)
+    if args.adaptive:
+        from .team36_adaptive import CurieMeshControls,run_adaptive_team36
+        controls=CurieMeshControls(cold_dr_m=args.cold_dr,transition_dr_m=args.transition_dr,
+            hot_dr_m=args.hot_dr,guard_m=args.front_guard,below_curie_c=args.transition_below,
+            above_curie_c=args.transition_above)
+        result=run_adaptive_team36(p,controls=controls,times=requested_times(args.end),
+            output_directory=args.output,resume=args.resume)
+        if args.plots:
+            from .team36_adaptive_study import create_adaptive_plots
+            create_adaptive_plots(result)
+        return result
     result = run_team36(p,times=requested_times(args.end),output_directory=args.output,resume=args.resume)
     if args.plots:
         from .team36_plots import create_plots
