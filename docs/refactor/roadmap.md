@@ -1,4 +1,28 @@
-# Current status — WP7 mesh/material follow-up completed, 2026-10-21
+# Current status — WP8 thermal-front mesh implemented and validated, 2026-10-21
+
+The owner authorized the next package: a moving dense mesh with cold,
+Curie-transition and hot regions, plus a diagnosis of permeability ripple.
+Implementation now uses z-dependent equidistributed radial rows with conforming
+native Q2 cells. All region labels retain the selected continuous steel law.
+The initial global radial envelope was tested and found too conservative for
+the cold axial end; it remains a diagnostic comparison, not the runner's method.
+
+Delivered: guarded local monitor, cold skin protection, validated Gmsh logical
+seed partitions, exact external boundary preservation, nonlinear enthalpy
+projection on old/new polygon overlaps with axisymmetric weights, complex FE
+seeding, cache reset, transactional remap rejection, atomic variable-mesh restart,
+unsmoothed diagnostics and plots. Fixed-mesh defaults/baselines remain usable.
+
+Full regression: **372 passed, zero warnings/skips/failures, 146.46 s**.
+Independent 62.5 s frozen-T solves reduce Bz jump RMS from 0.10609 T to
+0.01048/0.00524 T. The last two powers differ by 0.01311%, demonstrating that
+integral stability does not certify the local profile. Actual coupled continuation
+evidence and all file changes are in `wp8-report.hu.md`; no new full adaptive
+0--70 s prehistory is claimed. Only local checkpoints; no push or next WP.
+
+---
+
+# WP7 mesh/material follow-up completed, 2026-10-21 (historical)
 
 The authorized follow-up adds a material-owned distance halo, native Q2 billet
 rectangles and problem-owned article A/B material alternatives with separately

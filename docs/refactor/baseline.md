@@ -1,3 +1,53 @@
+# WP8 temperature-following mesh — 2026-10-21
+
+The separately authorized WP8 implements conforming, z-dependent radial quad
+rows, cold/Curie/hot FE labels with identical continuous constitutive laws,
+conservative enthalpy remapping and variable-mesh checkpoints. Final regression:
+**372 passed, zero warnings/skips/failures, 146.46 s**, including all 345 previous
+cases and 27 new analytical/lifecycle cases. Source-native/overlay quadrature
+error is recorded separately from the nonlinear enthalpy projection residual.
+
+Frozen 62.5 s legacy T, article Model A and paper transport, newly solved EM:
+
+| Mesh | EM DOFs | Full power [W] | One-sided Bz jump RMS [T] | mu excess variation |
+|---|---:|---:|---:|---:|
+| Fixed shell, medium quad | 14867 | 64271.987034 | 0.106087044 | 388.52965 |
+| Local rows, 0.1 mm transition target | 51587 | 64296.061205 | 0.010481805 | 282.97652 |
+| All radial targets halved | 93585 | 64304.492410 | 0.005239080 | 108.68098 |
+
+Successive local powers differ by 0.01311%; local Bz jumps still halve. This
+supports a substantial spatial-discretization contribution to the ripple,
+despite already stable integrated power. Native FE shape derivatives are used;
+there is no finite-difference step to adjust. Pointwise constitutive mu and
+the cellwise assembly mu are exported separately without smoothing. Variation
+and jump indicators alone do not prove physical saturation is absent.
+
+The local grids contain 9060/18120 thermal cells, with cold/Curie/hot counts
+3160/5055/845 and 6330/10095/1695. Whole-mesh minimum angles are 10.35/20.19
+degrees, with positive scaled Jacobians. End/bulk anisotropic size jumps remain
+explicit. Solver times are 20.13/108.18/176.53 s for the three cases under shared
+local load; this is an accuracy comparison, not an equal-error performance claim.
+
+Corrected coupled continuation, 62.5--64.5 s at dt=0.5 s: five accepted states,
+one initial transfer and four moving remeshes, 51587 EM DOFs. Final power is
+63766.325 W, axis/surface 714.35560/832.66848 Celsius. The middle-plane Curie
+front moves 16.63294 -> 15.75539 mm. Maximum EM/heat residuals are
+8.295e-7/4.333e-9, remap overlay energy error 6.99e-14, independent native/
+overlay error 3.02e-7. All saved phases meet the requested radial sizes;
+row-coordinate error <7.79e-16 m. Actual restart is bit-identical in T, A and
+mesh fingerprint. Runtime before restart: 447.96 s. Moving-step nodal remap
+correction <=0.363 K; initial coarse-grid transfer 1.275 K. Actual artifacts:
+`results/wp8-curie-local-corrected/` and `wp8-curie-continuation-corrected/`;
+earlier local double-map runs are superseded, not accepted baselines.
+
+Full transfer/restart evidence is in `wp8-report.hu.md`.
+A continuation from the old T field is not a new self-consistent
+article-data prehistory. No new 0--70 s adaptive benchmark result is asserted.
+The original 70 s and 0.2 s results below are preserved as separate baselines.
+Local primary sources and equations: `wp8-curie-remeshing.md`.
+
+---
+
 # WP7 mesh/material follow-up — 2026-10-21
 
 The authorized follow-up adds opt-in graded halos, native Q2 TEAM36 cells and

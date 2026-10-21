@@ -226,7 +226,8 @@ def test_layered_native_values_derivatives_and_conservative_overlay():
     np.testing.assert_allclose(result.temperature,600+300*new.doflocs[0]/.03+40*new.doflocs[1],atol=1e-8)
 
 
-def test_local_front_moves_axially_without_deforming_air(tmp_path):
+@pytest.mark.parametrize('ulp_split',[False,True])
+def test_local_front_moves_axially_without_deforming_air(tmp_path,ulp_split):
     from scikit_femm.benchmarks.team36_front import apply_front_coordinates
     from scikit_femm.mesh.layered import LayeredQuadGrid
     from scikit_femm.mesh.remap import merged_axis
@@ -236,6 +237,15 @@ def test_local_front_moves_axially_without_deforming_air(tmp_path):
     plan=plan_mesh(setup,t,c)
     assert plan.row_r and not np.allclose(plan.row_r[0],plan.row_r[-1])
     candidate=build_team36(p,output_directory=tmp_path/'candidate',billet_patches=plan.patches)
+    if ulp_split:
+        # Reproduce adjacent OCC surfaces rounding one shared level into two
+        # decimal bins, while both bins remain in the geometric tolerance.
+        level=round(plan.row_z[len(plan.row_z)//2],14)
+        for problem in (candidate.em,candidate.heat):
+            coordinates=problem.skmesh.p.copy()
+            selected=np.isclose(coordinates[1],level,rtol=0,atol=3e-14)
+            coordinates[1,selected]=level+np.where(coordinates[0,selected]<p.radius_m/2,-6e-15,6e-15)
+            problem.skmesh=replace(problem.skmesh,doflocs=coordinates)
     before=candidate.em.skmesh.p.copy()
     outside=np.unique(candidate.em.skmesh.t[:,np.r_[candidate.em.skmesh.subdomains['air'],candidate.em.skmesh.subdomains['copper']]])
     apply_front_coordinates(candidate,plan)

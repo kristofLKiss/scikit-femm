@@ -1,3 +1,28 @@
+# WP8 thermal-front mesh inventory — 2026-10-21
+
+This supplements the complete historical inventories. No source is removed or
+moved. Recovery point: `1cef429`; first implementation checkpoint: `dd94862`.
+
+| Source / classification | Purpose, consumers and reachable behavior | Evidence, risk, destination and tests |
+|---|---|---|
+| `benchmarks/team36_model.py` — KEEP / REDESIGN | Validated optional Cartesian BilletPatch seed layouts, active billet names and adjacency; consumed by fixed/adaptive runners. | Old 345 cases preserved; new layout/tag/quad tests. Default geometry generation order remains unchanged. |
+| `benchmarks/team36_run.py` — KEEP / REDESIGN | Dynamic billet names in solve/profile helpers and opt-in adaptive CLI. | Routing and full fixed-mesh regression. No generic weak form changes. |
+| `benchmarks/team36_adaptive.py` — KEEP (new) | Accepted-step remeshing, enthalpy transfer, complete variable-mesh checkpoint, restart and explicit solver-cache reset; used by CLI and studies. | Coupled/restart/rejection tests and real frozen-history continuation. Uses memoryless TEAM36 laws; no claim of arbitrary history-dependent material transfer. |
+| `benchmarks/team36_front.py` — KEEP (new) | Local radial row monitor and mapping, unchanged external nodes, three physical FE labels, native DOF restriction and complex seeding. | Bernstein and axial-front tests, actual cold/Curie/hot cell counts, full-coil seed checks. Common row counts may over-refine some z ranges. |
+| `benchmarks/team36_adaptive_study.py` — KEEP (new) | Point/P0 mu distinction, one-sided curl jumps, frozen refinement, external-history continuation and variable-mesh plots. | Three actual local/fixed EM controls, analytical jump refinement and exported PNG/PDF. Ripple indicators alone are not error estimators. |
+| `mesh/remap.py` — KEEP (new) | Rectangular native maps and consistent-tangent enthalpy Galerkin projection; consumed by adaptive runner. | Constant/polynomial/nonlinear cp and planar/axisymmetric conservation. Constant density; source/overlay quadrature mismatch is separately budgeted. |
+| `mesh/layered.py` — KEEP (new) | Layered bilinear inverse/native Q2 chart, convex polygon intersections and integration; consumed by remap/front diagnostics. | Analytical complex values/derivatives, overlay volume and enthalpy tests. Requires conforming horizontal layers and convex straight quads. |
+| `mesh/sampling.py` — KEEP (new) | Exact convex quad containment and native Q1/Q2 sampling with physical-coordinate inverse; consumed by complex exterior seed. | Stretched/warped polynomial, exterior rejection and 20-turn geometry. Replaces neither conservative heat remap nor an interface method. |
+| `examples/magnetics/TEAM/TEAM36/team36_full_coupled_v3_3.py` — KEEP / REDESIGN | Adaptive usage/docs in existing entry point. | CLI tests; original fixed-mesh default remains. |
+| `tests/test_curie_remeshing.py` — KEEP (new) | 27 analytic/regression cases covering new behavior and failure semantics. | Full suite 372 passed, zero warnings/skips/failures. Earlier failures and their fixes are recorded in the report. |
+
+Destinations are the listed paths. README, architecture, roadmap, baseline,
+design note and [Hungarian per-file report](wp8-report.hu.md) cover all 17 changed
+files and explicit limits. The original material tables, all generic physics
+weak forms and reference repositories remain unchanged. No remote operation.
+
+---
+
 # WP7 mesh/material follow-up inventory — 2026-10-21
 
 The classifications below supplement the complete historical inventories;

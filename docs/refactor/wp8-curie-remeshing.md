@@ -137,3 +137,30 @@ refinement and one-sided B jumps. Preserve the entire prior regression suite.
   actual curl, point traces and P0 constitutive inputs, checked before changes.
 
 These are local source references; no external source URL is invented.
+
+## Executed acceptance evidence
+
+Final suite: **372 passed**, including the prior 345 cases and 27 new cases;
+zero warnings/skips/failures, 146.46 s under `-W error`. Explicit ulp-split
+row data rejects the historical double-map implementation and passes with
+the corrected implementation. All mapped rows are compared to prescribed
+radii, independently of convexity/energy checks.
+
+Corrected frozen legacy-T controls at 62.5 s: fixed shell / local 0.1 mm /
+halved radial targets give 64271.987 / 64296.061 / 64304.492 W and one-sided
+Bz jump RMS 0.106087 / 0.010482 / 0.005239 T. No profile smoothing. Pointwise
+mu differs from the explicitly exported P0 assembly coefficient.
+
+Corrected coupled continuation: five accepted states from 62.5 to 64.5 s,
+one initial transfer and four moving remeshes, all three phases present.
+51587 EM DOFs, 36905 heat DOFs, 448 s measured before restart. The middle-plane
+770 Celsius front moves from 16.63294 to 15.75539 mm. Every saved phase's
+maximum horizontal cell width satisfies its requested 0.2/0.1/1 mm target.
+All row-coordinate errors are below 7.79e-16 m. Remap overlay energy error
+is at most 6.99e-14, independent native/overlay error 3.02e-7; moving-step
+nodal correction at most 0.363 K (initial coarse-grid transfer 1.275 K).
+Maximum EM/heat residuals 8.30e-7/4.34e-9. Complete actual restart preserves
+T, A and mesh fingerprint bitwise. This is a continuation from old T, not
+a new article-data 0--70 s history. Details, sources, timing and all files:
+`wp8-report.hu.md`. Earlier local runs without the idempotent map are retained
+as superseded diagnostics and are excluded from the accepted baseline.

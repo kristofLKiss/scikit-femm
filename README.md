@@ -149,3 +149,29 @@ The original requested 70 s legacy-data run is complete. Its measurements, parti
 agreement, material-data questions and complete file/test log are recorded in
 the [Hungarian WP7 report](docs/refactor/wp7-report.hu.md). The 322-case final
 regression suite passed; generated plot/profile data remain local in `results/`.
+
+## Temperature-following TEAM36 mesh (WP8)
+
+The opt-in adaptive runner uses z-dependent radial node rows and three FE region
+labels: cold, Curie transition and hot. Every label uses the same selected steel
+law. A geometric guard protects the front; the cold exterior skin stays refined.
+The native Q2 mesh is conforming and air/coil nodes remain fixed on each seed.
+
+```powershell
+python -m examples.magnetics.TEAM.TEAM36.team36_full_coupled_v3_3 --adaptive --end .2 --output results/wp8-short --plots
+# Resume requires identical controls and schedule:
+python -m examples.magnetics.TEAM.TEAM36.team36_full_coupled_v3_3 --adaptive --end .2 --output results/wp8-short --resume --plots
+```
+
+Radial controls: `--cold-dr .0002 --transition-dr .00005 --hot-dr .001` [m],
+`--front-guard .0003` [m], `--transition-below 50 --transition-above 30` [C].
+They control meshing, not material switches. Nonlinear enthalpy projection
+preserves heat on old/new polygon overlaps with the axisymmetric metric.
+Complex A is a native FE initial guess for a new harmonic solve. Mesh changes
+reset recycled linear factorizations. Checkpoints and each state store their
+own actual mapped mesh; `em.msh` is the logical Gmsh seed.
+
+Frozen-state diagnostics distinguish pointwise raw mu, cellwise assembly mu and
+one-sided B jumps. Generated plots are unsmoothed. See the
+[WP8 design](docs/refactor/wp8-curie-remeshing.md) and
+[Hungarian results and per-file report](docs/refactor/wp8-report.hu.md).

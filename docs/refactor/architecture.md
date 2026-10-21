@@ -537,3 +537,46 @@ coupling was executed through 0.2 s, with frozen controls at 0/19/62.5 s; a new
 70 s article-data history has not been simulated. Design, source links and all
 per-file results are in `wp7-mesh-material-review.md` and
 `wp7-mesh-material-report.hu.md`. Adaptive remeshing remains out of scope.
+
+## WP8: thermal-front-following mesh (separately authorized)
+
+The preceding WP7 restriction is historical. The owner now authorizes adaptive
+Curie-front meshing. Reuse the material-owned Gmsh policies and accepted native
+quad formulations; no moving material or ALE equation is introduced.
+
+```text
+team36_run CLI --adaptive
+  -> team36_adaptive: accepted-step lifecycle / variable-mesh checkpoint
+     -> team36_front: local row monitor / physical region labels / complex seed
+        -> team36_model: Gmsh logical seed / unchanged physics constructors
+     -> mesh.remap: nonlinear enthalpy Galerkin projection
+        -> mesh.layered: exact layered charts / convex polygon overlay
+        -> mesh.sampling: geometric containment / native quad values
+     -> existing Solver / RecycledLUSolver / Joule parent-cell transfer
+team36_adaptive_study: unsmoothed diagnostics / frozen refinement / plots
+```
+
+Public scenario APIs are `CurieMeshControls`, `CurieMeshPlan`, `plan_mesh`,
+`run_adaptive_team36` and `AdaptiveTeam36Result`. `plan_envelope` is retained as
+an explicitly conservative comparison. `BilletPatch` and the additive
+`build_team36(..., billet_patches=...)` parameter describe complete rectangular
+seed partitions. Default fixed-mesh constructors and outputs remain unchanged.
+`Team36Setup.billet_names` identifies actual active groups instead of assuming
+four fixed names. Phase labels are FE metadata; constitutive laws do not switch.
+
+The monitor equidistributes radial rows, with shared connectivity and positive
+quad widths, while preserving all air-facing boundary nodes. The native FE mesh
+is authoritative after mapping. Gmsh IDs describe the seed only. Exact cell/DOF
+identity restricts A to the billet; exterior interpolation checks convex-cell
+containment. Nearest values never replace geometric point location.
+
+Heat remapping solves enthalpy moments with a consistent cp tangent and 2*pi*r
+weights. Polygon triangulation is used solely for integration. Native Q2 basis
+evaluation and existing magnetic/thermal weak forms remain in effect. Reject
+remap convergence, support, geometry or quadrature failures before replacing the
+accepted state. Reset linear solver caches on mesh change and recompute EM.
+Atomic checkpoints contain the complete active mesh, fields and restart ledger;
+variable nodal histories are not represented as a fixed rectangular array.
+
+Validation and limits, including a frozen legacy-T continuation rather than a
+new article-data prehistory, are in `wp8-curie-remeshing.md` / `wp8-report.hu.md`.
