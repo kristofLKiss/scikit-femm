@@ -296,6 +296,7 @@ def main(argv=None,*,defaults=None):
     parser.add_argument('--em-method', choices=('anderson','picard','newton','hybrid'), default='anderson')
     parser.add_argument('--heat-method', choices=('picard','newton','hybrid'), default='picard')
     parser.add_argument('--adaptive',action='store_true',help='Follow the thermal transition with conforming quads.')
+    parser.add_argument('--refinement',choices=('temperature','penetration','penetration-envelope'),default='temperature')
     parser.add_argument('--cold-dr',type=float,default=.0002)
     parser.add_argument('--transition-dr',type=float,default=.00005)
     parser.add_argument('--hot-dr',type=float,default=.001)
@@ -312,7 +313,7 @@ def main(argv=None,*,defaults=None):
         from .team36_adaptive import CurieMeshControls,run_adaptive_team36
         controls=CurieMeshControls(cold_dr_m=args.cold_dr,transition_dr_m=args.transition_dr,
             hot_dr_m=args.hot_dr,guard_m=args.front_guard,below_curie_c=args.transition_below,
-            above_curie_c=args.transition_above)
+            above_curie_c=args.transition_above,refinement=args.refinement)
         result=run_adaptive_team36(p,controls=controls,times=requested_times(args.end),
             output_directory=args.output,resume=args.resume)
         if args.plots:

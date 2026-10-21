@@ -262,3 +262,15 @@ piecewise-constant density chart handles monitor jumps. This resolves the
 full-size 7 s restart test; all 526 cases pass in 168.65 s. The final full
 80 s run starts from t=0 under this one policy. See wp9-report.hu.md for
 its active directory, numerical progress and preserved failed attempts.
+
+
+## Owner-requested robust mesh correction
+
+The final local-penetration v3 run stopped after 13.5 s at the eight-mesh
+correction gate. The owner authorized a new less-sensitive rule using a
+maximum depth. A separate penetration-envelope mode uses a fixed material/
+frequency bound, 3-delta allocation, 2-delta required coverage and geometric
+hysteresis. Same-time mesh/EM iterations are absent in this mode. All 534
+tests and full-size 14 s / Curie probes pass. A separate fresh 80 s run will
+use this policy throughout; no new work package or material law is introduced.
+Design/report: penetration-envelope.md / penetration-envelope-report.hu.md.

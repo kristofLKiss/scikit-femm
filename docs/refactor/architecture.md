@@ -634,3 +634,16 @@ with an exact piecewise-constant monitor chart. Integer-count overhead is
 bounded by two cells per end-trace size band, permitting later hot coarsening.
 The previous temperature monitor, material MeshPolicy API, nonlinear residual
 gate and eight-correction failure budget remain unchanged.
+
+
+## WP9 field-independent penetration envelope
+
+The newly selected penetration-envelope monitor uses the analytic paper A/B
+skin-depth bound from mu>=mu0 and the existing minimum conductivity, fixed
+per frequency. Its allocated 3-delta band contains a required 2-delta band.
+Actual fine-cell coverage controls retention; a wider padding-derived density
+budget permits later coarsening. No same-time EM/mesh fixed point is executed
+in this mode: plan once after heat, transfer, then solve the next EM state.
+Existing material-owned policies, row meshing, remapping and physics are
+unchanged. Temperature/local-penetration modes remain reproducible. Design
+and per-file evidence: penetration-envelope.md / penetration-envelope-report.hu.md.

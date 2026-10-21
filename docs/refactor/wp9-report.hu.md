@@ -293,3 +293,16 @@ validációjának befejezését. Minden kódmódosítás a cél-tárolóban mara
 új Python-csomag telepítése, referencia-tároló módosítása, forrásfájl törlése
 vagy mozgatása nem történt. A részletes fájltáblázat a 33 érintett forrás-,
 teszt- és dokumentációs útvonalat lefedi. Új munkacsomag nem indult.
+
+## A v3 futás lezárása és új, robusztus sávszabály
+
+A fent indított v3 futás 13,5 s-ig fogadott el állapotokat, majd a nyolcpróbás
+hálókorrekciós kapunál megállt. Nem ért végig 80 s-ig. Az elfogadott prefix
+ideje 681,80 s volt, a teljes sikertelen kísérlet kb. 13 perc 40 s.
+
+A tulajdonos ezt követően maximális behatolási mélységre épülő, toleránsabb
+szabályt kért. Az új `penetration-envelope` módnak nincs azonos időpontbeli
+EM/háló hurka. Teljes regresszió: 534/534 sikeres, 228,11 s; a 14 s-os és
+Curie-környéki nagy hálós próbák zöldek. A korábbi bejegyzések történetiek;
+az új szabály és minden érintett fájl részletei:
+[penetration-envelope-report.hu.md](penetration-envelope-report.hu.md).

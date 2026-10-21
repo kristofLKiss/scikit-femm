@@ -36,8 +36,8 @@ class CurieMeshControls:
     refinement: str = 'temperature'
 
     def __post_init__(self):
-        if self.refinement not in ('temperature','penetration'):
-            raise ValueError('Refinement must be temperature or penetration.')
+        if self.refinement not in ('temperature','penetration','penetration-envelope'):
+            raise ValueError('Refinement must be temperature, penetration or penetration-envelope.')
         if any(not np.isfinite(v) or v<=0 for k,v in asdict(self).items() if k!='refinement'):
             raise ValueError('Adaptive controls must be positive and finite.')
         if (self.transition_dr_m>min(self.cold_dr_m,self.hot_dr_m)
@@ -73,15 +73,16 @@ def _patches(p,bands):
 def initial_plan(p,controls,*,temperature_c=None):
     """Resolve a uniform initial temperature without inventing absent phases."""
     t=p.initial_temperature_c if temperature_c is None else temperature_c
-    if controls.refinement=='penetration':
-        from .team36_front import penetration_band
+    if controls.refinement in ('penetration','penetration-envelope'):
+        from .team36_front import penetration_band,envelope_band
         from .team36_model import Team36PaperModelA,Team36PaperModelB,paper_conductivity
         if p.material_model not in ('paper-a','paper-b') or p.property_source!='paper':
             raise ValueError('Penetration refinement currently requires the validated paper A/B laws.')
         law=(Team36PaperModelA(C=p.model_c,Tc=p.curie_c) if p.material_model=='paper-a'
              else Team36PaperModelB(alpha=p.model_alpha,Tc=p.curie_c))
         r=np.array([0.,p.radius_m]); temperatures=np.full(2,t+273.15)
-        band=penetration_band(r,temperatures,np.zeros(2),law,paper_conductivity,p)
+        band=(envelope_band(r,temperatures,p) if controls.refinement=='penetration-envelope' else
+              penetration_band(r,temperatures,np.zeros(2),law,paper_conductivity,p))
         bands=[]
         if band is None:
             bands=[('hot',0.,p.radius_m,controls.hot_dr_m,'hot')]
@@ -90,7 +91,9 @@ def initial_plan(p,controls,*,temperature_c=None):
             if a>0:bands.append(('core',0.,a,controls.cold_dr_m,'core'))
             bands.append(('penetration',a,b,controls.transition_dr_m,'penetration'))
             if b<p.radius_m:bands.append(('hot',b,p.radius_m,controls.hot_dr_m,'hot'))
-        return CurieMeshPlan(_patches(p,bands),band,band,'low-field penetration seed; EM correction follows')
+        reason=('fixed material/frequency penetration envelope' if controls.refinement=='penetration-envelope'
+                else 'low-field penetration seed; EM correction follows')
+        return CurieMeshPlan(_patches(p,bands),band,band,reason)
     if t<p.curie_c-controls.below_curie_c:
         r=p.radius_m-p.skin_width_m
         bands=[('cold',0.,r,controls.cold_dr_m,'cold'),

@@ -71,7 +71,7 @@ def main(argv=None):
     parser.add_argument('--warmup-step', type=float, default=.2)
     parser.add_argument('--step', type=float, default=1.)
     parser.add_argument('--method', choices=('anderson','picard','newton','hybrid'), default='anderson')
-    parser.add_argument('--refinement', choices=('temperature','penetration'), default='temperature')
+    parser.add_argument('--refinement', choices=('temperature','penetration','penetration-envelope'), default='temperature')
     parser.add_argument('--cold-seed',type=Path,help='Optional saved t=0 EM guess; uniform initial T is checked.')
     parser.add_argument('--resume', action='store_true')
     parser.add_argument('--plots-only', action='store_true')

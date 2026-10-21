@@ -559,3 +559,16 @@ tests plus documentation: retain adequate grids using per-cell density, bound
 integer-count overrefinement, integrate size jumps exactly. KEEP both paths;
 consumers remain the adaptive benchmark and pytest. All 526 tests pass; the
 full-size 7 s restart passes. No extra source file, move or deletion.
+
+
+## WP9 robust envelope follow-up
+
+KEEP modified benchmarks/team36_front.py (analytic field-independent bound,
+coverage hysteresis, labels), team36_adaptive.py (new mode and initial layout),
+team36_run.py and team36_validation.py (CLI selection). Consumers are the
+existing benchmark drivers, plots/restart and tests. No consumer is removed.
+KEEP new tests/test_penetration_envelope.py: bound, frequency, padding, field
+independence, coarsening, CLI and one-way run/restart regressions. All 534 tests
+pass with warnings as errors. Both failed 14 s and Curie 63 s full-size probes
+pass. No source moves/deletions or material-data changes. Detailed risks and
+all source/documentation paths: penetration-envelope-report.hu.md.

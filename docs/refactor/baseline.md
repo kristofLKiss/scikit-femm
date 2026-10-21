@@ -1224,3 +1224,19 @@ full-size 6.5 s checkpoint advances through the previously failing 7 s state
 with EM residual 7.28835e-11 and heat residual 6.25691e-9. The 80 s reference
 is restarted from uniform T0 with the final monitor to preserve reproducible
 adaptive history. Earlier attempts remain separate, not complete baselines.
+
+
+## Field-independent envelope validation
+
+The local-penetration v3 attempt stopped after 13.5 s, at its mesh-loop budget;
+its full 80 s duration is unknown. New explicit penetration-envelope mode:
+**534 passed in 228.11 s**, warnings as errors, no failures/skips. The previous
+533-case full run passed in 213.22 s before the main CLI regression was added.
+The original numerical references and table hashes remain unchanged.
+At 2000 Hz the existing material skin-depth estimate is bounded by 12.915466 mm
+using mu>=mu0 and sigma>=759259.25926 S/m over the supported paper range.
+Full-size copied-checkpoint 14 s probe: EM residual 5.83301e-7, heat residual
+6.28467e-16, P=339079.9653 W. Frozen Curie continuation 62.5..63 s:
+EM residual 1.97450e-8, heat residual 1.06766e-9, P(63)=64030.0658 W,
+heat balance relative=3.40438e-6. This is not a fresh 80 s prehistory. See
+penetration-envelope-report.hu.md for run status and per-file changes.

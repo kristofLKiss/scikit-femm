@@ -14,6 +14,47 @@ from ..mesh.quality import mesh_quality
 from ..mesh import build_conforming_interface,InterfaceMetric
 
 
+def maximum_paper_skin_depth(params):
+    """Bound the paper A/B skin-depth estimate over all B and 0..1200 C."""
+    from .team36_model import MU0
+    from .team36_paper_data import SIGMA_VALUES
+    if params.material_model not in ('paper-a','paper-b') or params.property_source!='paper':
+        raise ValueError('Penetration envelope requires the validated real paper A/B transport laws.')
+    return float(np.sqrt(2/(2*np.pi*params.frequency_hz*MU0*np.min(SIGMA_VALUES))))
+
+
+def envelope_band(r,temperature,params,*,region='allocated',delta=None):
+    """Fixed material/frequency bound and a deliberately imprecise front edge."""
+    widths={'allocated':(2.,1.),'required':(1.5,.5),'expanded':(2.5,1.5)}
+    if region not in widths:raise ValueError('Unknown penetration envelope region.')
+    r=np.asarray(r);temperature=np.asarray(temperature)
+    if (temperature.shape!=r.shape or not np.all(np.isfinite(temperature))
+            or np.any(temperature<273.15) or np.any(temperature>1473.15)):
+        raise ValueError('Penetration envelope uses finite paper temperatures in 0..1200 C.')
+    cold=temperature<params.curie_c+273.15
+    if not np.any(cold):return None
+    k=np.flatnonzero(cold)[-1];front=float(r[k])
+    if k<len(r)-1:
+        front=float(np.interp(params.curie_c+273.15,temperature[k:k+2],r[k:k+2]))
+    delta=maximum_paper_skin_depth(params) if delta is None else delta
+    if not np.isfinite(delta) or delta<=0:raise ValueError('Envelope depth must be positive and finite.')
+    inward,outward=widths[region]
+    return max(0.,front-inward*delta),min(params.radius_m,front+outward*delta)
+
+
+def _envelope_grid_retained(r,required,expanded,rows,requested,fine_size):
+    """Geometric coverage hysteresis, with a padding-derived coarsening bound."""
+    rows=np.asarray(rows)
+    bands=1+np.count_nonzero(expanded[-1][0][1:]!=expanded[-1][0][:-1])
+    if rows.shape[0]!=len(required) or rows.shape[1]-1>requested+2*bands:return False
+    tolerance=64*np.finfo(float).eps*max(float(r[-1]),fine_size)
+    for row,band in zip(rows,required):
+        if band is None:continue
+        intersects=(row[:-1]<band[1])&(row[1:]>band[0])
+        if np.any(np.diff(row)[intersects]>fine_size+tolerance):return False
+    return True
+
+
 def penetration_band(r,temperature,bmag,law,conductivity,params):
     """Secant skin depth at the outermost cold trace, in SI units.
 
@@ -71,11 +112,26 @@ def front_plan(setup,temperature,controls,previous=None,*,field=None):
     r=np.linspace(0,p.radius_m,count)
     z=grid.z
     lo,hi=grid.bounds(temperature)
-    magnetic=None if field is None else billet_coefficients(setup,field)
+    robust=c.refinement=='penetration-envelope'
+    delta=maximum_paper_skin_depth(p) if robust else None
+    magnetic=None if field is None or robust else billet_coefficients(setup,field)
     law=setup.em.materials[setup.billet_names[0]].constitutive_model
+    required_bands=[];expanded_samples=[]
+    def size_monitor(band):
+        h=np.full(count,c.hot_dr_m)
+        if band is not None:
+            a,b=band
+            h[r<a]=c.cold_dr_m
+            h[(r>=a)&(r<=b)]=c.transition_dr_m
+        return h,np.r_[0.,np.cumsum(.5*(1/h[:-1]+1/h[1:])*np.diff(r))]
     def monitor(zvalue):
         points=np.array([r,np.full(count,zvalue)])
         t=grid.sample(temperature,points)-273.15
+        if robust:
+            temperature_k=t+273.15
+            required_bands.append(envelope_band(r,temperature_k,p,region='required',delta=delta))
+            expanded_samples.append(size_monitor(envelope_band(r,temperature_k,p,region='expanded',delta=delta)))
+            return size_monitor(envelope_band(r,temperature_k,p,delta=delta))
         if c.refinement=='penetration':
             if magnetic is None:
                 raise ValueError('An accepted EM field is required for penetration refinement.')
@@ -120,6 +176,12 @@ def front_plan(setup,temperature,controls,previous=None,*,field=None):
     requested=int(2*np.ceil(required/2))
     if requested>2000:
         raise RuntimeError('Front monitor requests more than 2000 radial cells; revise mesh controls explicitly.')
+    if (robust and previous is not None and previous.row_r
+            and len(previous.row_z)==len(z)
+            and np.max(abs(np.asarray(previous.row_z)-z))<=grid.tolerance
+            and _envelope_grid_retained(r,required_bands,expanded_samples,previous.row_r,
+                int(2*np.ceil(max(v[-1] for h,v in expanded_samples)/2)),c.transition_dr_m)):
+        return replace(previous,reason='required penetration envelope retained within allocated padding')
     if (c.refinement=='penetration' and previous is not None and previous.row_r
             and len(previous.row_z)==len(z)
             and np.max(abs(np.asarray(previous.row_z)-z))<=grid.tolerance
@@ -140,13 +202,13 @@ def front_plan(setup,temperature,controls,previous=None,*,field=None):
     seed=np.r_[seed,p.radius_m];n=len(seed)-1
     rows=[]
     for h,cumulative in samples:
-        chart_r,chart_c=(_density_chart(r,h) if c.refinement=='penetration' else (r,cumulative))
+        chart_r,chart_c=(_density_chart(r,h) if c.refinement in ('penetration','penetration-envelope') else (r,cumulative))
         rows.append(np.interp(np.linspace(0,chart_c[-1],n+1),chart_c,chart_r))
     # Keeping this trace fixed preserves the conforming untouched air mesh.
     rows[-1]=seed
     candidate=CurieMeshPlan(_patches(p,bands),None,None,'local axial front moved',
                            tuple(float(v) for v in z),tuple(tuple(float(v) for v in row) for row in rows))
-    if c.refinement!='penetration' and previous is not None and previous.row_r and previous.row_z==candidate.row_z:
+    if c.refinement=='temperature' and previous is not None and previous.row_r and previous.row_z==candidate.row_z:
         old=np.asarray(previous.row_r);new=np.asarray(candidate.row_r)
         if old.shape==new.shape and np.max(abs(old-new))<=c.guard_m/2:
             return replace(previous,reason='local front retained within motion guard')
@@ -227,9 +289,11 @@ def label_regions(setup,temperature,controls,*,field=None):
     cold=high<setup.params.curie_c-controls.below_curie_c+273.15
     hot=low>setup.params.curie_c+controls.above_curie_c+273.15
     groups={'billet_cold':np.flatnonzero(cold),'billet_curie':np.flatnonzero(~cold&~hot),'billet_hot':np.flatnonzero(hot)}
-    if controls.refinement=='penetration':
+    if controls.refinement in ('penetration','penetration-envelope'):
         r=np.linspace(0,setup.params.radius_m,max(257,int(np.ceil(4*setup.params.radius_m/controls.transition_dr_m))+1))
-        coefficients=None if field is None else billet_coefficients(setup,field)
+        robust=controls.refinement=='penetration-envelope'
+        delta=maximum_paper_skin_depth(setup.params) if robust else None
+        coefficients=None if field is None or robust else billet_coefficients(setup,field)
         law=em.materials[setup.billet_names[0]].constitutive_model
         phase=np.full(grid.basis.mesh.nelements,2,dtype=int)
         for k,cells in enumerate(grid.layers):
@@ -242,7 +306,8 @@ def label_regions(setup,temperature,controls,*,field=None):
                 av=value@coefficients;radial=dr@coefficients
                 bz=radial+np.divide(av,r,out=radial.copy(),where=r!=0)
                 bmag=np.sqrt(abs(dz@coefficients)**2+abs(bz)**2)
-            band=penetration_band(r,t,bmag,law,setup.conductivity,setup.params)
+            band=(envelope_band(r,t,setup.params,delta=delta) if robust else
+                  penetration_band(r,t,bmag,law,setup.conductivity,setup.params))
             if band is not None:
                 a,b=band
                 left=np.minimum(grid.r0[cells],grid.r3[cells])
@@ -286,3 +351,8 @@ def label_regions(setup,temperature,controls,*,field=None):
     setup.mesh_report['phase_cells']={name:len(cells) for name,cells in groups.items()}
     widths=np.maximum(grid.r1-grid.r0,grid.r2-grid.r3)
     setup.mesh_report['phase_radial_size_max_m']={name:float(np.max(widths[cells])) for name,cells in groups.items()}
+    if controls.refinement=='penetration-envelope':
+        from .team36_paper_data import SIGMA_VALUES
+        setup.mesh_report['penetration_envelope']=dict(delta_max_m=delta,
+            conductivity_lower_s_m=float(np.min(SIGMA_VALUES)),mu_r_lower=1.,
+            allocated_width_delta=3.,required_width_delta=2.,same_time_mesh_iterations=0)
