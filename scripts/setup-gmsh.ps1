@@ -32,7 +32,7 @@ if (-not (Test-Path -LiteralPath $dllPath) -or -not (Test-Path -LiteralPath $api
 
 $env:PYTHONPATH = if ($env:PYTHONPATH) { "$libRoot;$env:PYTHONPATH" } else { $libRoot }
 $env:PATH = "$libRoot;$env:PATH"
-& $PythonPath -c "import gmsh; assert gmsh.__version__ == '$version', gmsh.__version__; gmsh.initialize(); gmsh.finalize(); print('Gmsh API/native SDK $version: OK')"
+& $PythonPath -c "import gmsh; assert gmsh.__version__ == '$version', gmsh.__version__; gmsh.initialize(); gmsh.finalize(); print('Gmsh API/native SDK ${version}: OK')"
 if ($LASTEXITCODE -ne 0) {
     throw "Gmsh Python API/native-library validation failed (exit code $LASTEXITCODE)."
 }
