@@ -1,10 +1,24 @@
-# Completed authorized sequence — 2026-10-20
+# Current status — WP7 completed, 2026-10-21
+
+The authorized structured TEAM36 rewrite and requested 0–70 s coupled run
+are complete: 171 accepted states, all reference-time profiles, twenty plot
+files, four cold-mesh studies, frozen 25/62.5 s radial checks and short-time
+refinement. Final regression: 322 passed, zero warnings/skips/failures, 96.89 s.
+The reference comparison is partial; the power peak, permeability profile and
+physical/discrete energy differences are reported explicitly in
+`wp7-report.hu.md` and `baseline.md`. Original physical tables remain unchanged.
+Only local WP7 checkpoints were made. Adaptive remeshing and the next work
+package have not started; no WP7 remote push was performed.
+
+---
+
+# Completed authorized sequence — 2026-10-20 (historical)
 
 WP5 solver fixes/extensions, WP4 harmonic/transient EQS completion and WP6
 validated extraction/legacy retirement/packaging are complete. The full suite
 passes 285 cases with warnings treated as errors. Installed-wheel validation
-passes. The owner authorized commit/push after these checks. WP7 remains
-unstarted; the full TEAM36 rewrite and structured Curie mesh are not included.
+passes. The owner authorized commit/push after these WP6 checks. At that
+historical checkpoint WP7 had not started; its completion is reported above.
 See `wp6-packaging.md` for the run ledger and source/per-file migration reports.
 
 ---
@@ -115,11 +129,11 @@ The extra ten seconds include the reference's 62.5 s profiles. Geometry,
 material-owned mesh policies, conservative parent-cell heat transfer, strict
 nonlinear residual diagnostics and restartable outputs are implemented.
 
-The complete regression suite currently passes 322 cases with warnings treated
-as errors (104.06 s). Independent cold-mesh and short-time refinement studies
-are complete. The requested full transient remains in progress; successful
-unit tests do not imply completion or agreement with the reference curves.
-See `wp7-team36.md` for the design and executed validation scope.
+The final regression suite passes 322 cases with warnings treated as errors
+(96.89 s). The requested full transient, cold-mesh studies, frozen 25/62.5 s
+checks and short-time refinements have completed. Quantitative agreement with
+the reference is partial, with the power/permeability discrepancy and numerical
+limits recorded explicitly. See `wp7-team36.md` and `wp7-report.hu.md`.
 
 Adaptive remeshing is expressly reserved by the owner for the next work
 package. No remeshing or new interface equations are introduced in WP7.

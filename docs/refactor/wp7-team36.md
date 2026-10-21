@@ -152,10 +152,10 @@ the 700 Celsius value originates in the preserved legacy input table and is
 not independently confirmed by the paper. Keep that provenance distinction
 explicit in the final assessment.
 
-## Executed validation and remaining completion criteria
+## Completed execution and validation — 2026-10-21
 
 Before WP7: 285 tests passed (16.76 s). The latest complete run passed 322 tests
-(104.06 s), with warnings treated as errors. The cp-primitive, manufactured
+(96.89 s), with warnings treated as errors. The cp-primitive, manufactured
 enthalpy and low-field illustration tests are included. Intermediate test failures exposed boundary-metric
 expectations, unsupported scikit-fem 11 APIs, loose inner linear tolerance
 and restart locking; their corrections and final evidence are recorded in the
@@ -167,14 +167,36 @@ neither establishes the hot-front spatial or full-run temporal error.
 The independent 25 s frozen hot-state check also completed: radial refinement
 changed billet power by -0.0008813% at residual 8.26178e-7. This confirms small
 magnetic power sensitivity at that one prescribed temperature field; it does
-not establish thermal-history convergence. The 62.5 s check is queued.
-The requested 70 s run remains active. Completion requires all 171 accepted
-states, four reference-time profiles, verified final residual/conservation
-metrics, an independent hot frozen-state radial check, actual PNG/PDF exports
-and a final regression run/local checkpoint. Results are generated locally in
+not establish thermal-history convergence. At 62.5 s radial refinement gives
+63906.432211 W versus nominal 63892.186167 W (+0.0222970%), residual 8.74788e-7
+after 38 Anderson iterations, total diagnostic time 161.37 s.
+The requested 70 s run completed all 171 accepted states. All seven saved
+profiles, including the four reference instants, and twenty PNG/PDF files are
+present. The rebuilt mesh fingerprint, finite 171x53613 history, finite complex
+final field, ten NPZ CRCs and lagged energy sequence passed independent artifact
+validation. Results are generated locally in
 ignored `results/`; no WP7 remote push is performed.
 The linear-factorization/Krylov counters in `run_summary.json` cover the last
 process since resume. They are not whole-run totals across earlier restarts.
+
+The completed run has EM/heat maximum residuals 9.99876e-7 / 9.94124e-9,
+parent-cell transfer defect 2.91048e-16 and conforming jump norm 1.61670e-19.
+Power peaks at 631867.794 W at 19 s, ending at 57468.088 W. The 70 s midplane
+axis/surface temperatures are 729.151 / 833.426 Celsius. Induced energy is
+12.686659 MJ; net outward boundary energy is 0.752487 MJ, discrete storage
+11.933880 MJ and physical enthalpy rise 11.890323 MJ. Integrated discrete and
+physical enthalpy balance defects are 2.30616e-5 and 0.00345635 respectively.
+The maximum saved nodal temperature is 1075.427 C at 36 s near
+(r,z)=(29.568,424.575) mm, outside the reference midplane probes.
+
+These observations do not establish full temporal/thermal spatial convergence
+or pointwise permeability convergence. The large power peak, lower axial
+permeability and visible local ripples remain findings. The unchanged 700 C
+resistivity and other preserved constitutive choices need separate diagnosis;
+no corrected-data control transient is inferred from this run. Actual result
+tables, approximate reference comparisons, performance scope, all executed test
+stages and every file change are in `wp7-report.hu.md` and `baseline.md`.
+WP7 execution is complete. Adaptive remeshing and the next WP remain unstarted.
 
 ## Reference figure reproduction and interpretation
 

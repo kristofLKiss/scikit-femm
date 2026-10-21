@@ -432,11 +432,11 @@ before the final example test.
 |---|---|---|---|
 | `examples/magnetics/TEAM/TEAM36/team36_full_coupled_v3_3.py` | REDESIGN | Existing executable entry delegates to package CLI. | Sole supported tested scenario consumer migrated; retired implementation recoverable at `814cc52`. Internal script helpers are replaced by explicit package API. |
 | `benchmarks/team36_model.py` | KEEP (new) | SI parameters, geometry, material-owned mesh policies, thermal parent mesh and batch material adapter; used by run/study/tests. | Geometry/tag/conforming-DOF, surface-loss and original-law oracle tests. Original physical tables retained. |
-| `benchmarks/team36_run.py` | KEEP (new) | Fixed-mesh staggered EM–thermal orchestration, conservative source transfer, accepted-state restart and diagnostics; used by CLI/tests/plots/study. | Short coupled/restart/lock tests and requested long run; long run still in progress. |
+| `benchmarks/team36_run.py` | KEEP (new) | Fixed-mesh staggered EM–thermal orchestration, conservative source transfer, accepted-state restart and diagnostics; used by CLI/tests/plots/study. | Short coupled/restart/lock tests, completed 171-state run and accepted-output integrity validation; full temporal convergence remains unproven. |
 | `benchmarks/team36_solver.py` | KEEP (new) | Scenario-only Anderson acceleration of existing Picard map; used by run. | Same-root comparison and Dirichlet-seed test; explicitly rejects history laws. |
-| `benchmarks/team36_plots.py` | KEEP (new) | Optional reference-figure counterparts and saved-run reconstruction. | Automated PNG/PDF export and mesh-fingerprint validation; long-run physical evaluation remains pending. |
+| `benchmarks/team36_plots.py` | KEEP (new) | Optional reference-figure counterparts and saved-run reconstruction. | Automated export/B–H tests, twenty final files and fingerprint validated; final 6/7/9 figures inspected, partial reference agreement documented. |
 | `benchmarks/team36_assessment.py` | KEEP (new) | cp primitive, discrete/physical energy accounting, profile fronts, Hungarian results; called by plots/tests. | Original-table integral/derivative test and short export; no claim of reference agreement. |
-| `benchmarks/team36_study.py` | KEEP (new) | Independent frozen-mesh and short-time refinement studies. | Four cold meshes, the frozen 25 s hot state, four time steps and complex P2 interpolation; 62.5 s check queued. |
+| `benchmarks/team36_study.py` | KEEP (new) | Independent frozen-mesh and short-time refinement studies. | Four cold meshes, frozen 25/62.5 s hot states, four time steps and complex P2 interpolation; local permeability/thermal-history convergence remains unproven. |
 | `solvers/recycling.py` | KEEP (new) | Checked GMRES with last LU preconditioning/direct recovery; explicit Solver callable. | Real/complex/change/refresh/singularity tests; invalidate after mesh or DOF changes. |
 | `solvers/assembly.py` | KEEP (new) | Opt-in cache of existing scalar-P0 element integrals. | Native assembly matrix/load comparisons for P1/P2/Q1/Q2 and metrics; in-place mesh edits require invalidation. |
 | `mesh/gmsh_geometry.py` | KEEP / REDESIGN additive option | Explicit exact outer rectangle avoids OCC bounding-box tolerance tilting structured corners. | Invalid bounds rejected before Gmsh initialization; default old path preserved by full regression. |
@@ -448,3 +448,9 @@ No other magnetic/thermal physical source, original material table, MeshPolicy
 contract or mortar equation changed. No standalone source file was deleted or
 moved. Detailed per-file modifications, validation and remaining risks for
 source, metadata and documentation are in `wp7-report.hu.md`.
+
+Final WP7 validation (2026-10-21): 322 passed in 96.89 s with warnings treated
+as errors, no skips/failures. The completed 70 s benchmark retains original
+material arrays and weak forms. All NPZ/CSV/profile/plot artifacts were checked;
+results and temporary studies are ignored local outputs. No additional source
+deletion, reference-repository write, remote push or subsequent WP occurred.

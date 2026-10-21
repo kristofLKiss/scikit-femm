@@ -124,3 +124,8 @@ counterparts of reference Figs. 1–9 are saved under the ignored `results/`
 directory. Model B and C=100 material illustrations are labeled separately
 from the single simulated Model A, C=20 transient. See the
 [WP7 equations, validation and limitations](docs/refactor/wp7-team36.md).
+
+The requested 70 s run is complete. Its measurements, partial reference
+agreement, material-data questions and complete file/test log are recorded in
+the [Hungarian WP7 report](docs/refactor/wp7-report.hu.md). The 322-case final
+regression suite passed; generated plot/profile data remain local in `results/`.

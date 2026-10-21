@@ -1,3 +1,15 @@
+# WP7 completed execution — 2026-10-21
+
+The requested fixed-mesh TEAM36 transient completed all 171 states through
+70 s. Final regression: **322 passed, no warnings/skips/failures, 96.89 s**.
+The unchanged-data run gives 12.686659 MJ induced energy, 57.4681 kW at 70 s,
+729.1512 Celsius on the midplane axis and 833.4259 Celsius on its surface.
+Reference agreement is partial; the excessive power peak and local permeability
+differences remain explicit findings. Full metrics, mesh/time studies and
+limitations are in the WP7 section below and `wp7-report.hu.md`.
+
+---
+
 # WP6 final regression and packaging status — 2026-10-20
 
 **285 passed, zero skipped/failed, zero warnings, 16.16 s**, using
@@ -12,7 +24,8 @@ The installable wheel built successfully, contains 68 archive entries without
 legacy/cache/native SDK files, and passed a separate installed-package EQS solve
 with free residual 2.6563e-17; Gmsh 4.14.1 native initialize/finalize also passed.
 See `wp6-packaging.md` for staged results, timings, migration and scope limits.
-WP5 and linear stationary/harmonic/transient WP4 are complete; WP7 is unstarted.
+WP5 and linear stationary/harmonic/transient WP4 were complete at this
+historical milestone; WP7 completion is reported above.
 
 ---
 
@@ -793,11 +806,11 @@ RC current charging/discharging, series-Robin RC, charge relaxation and BE
 refinement, manufactured complex source spatial refinement. Source links,
 equations, SI/phasor conventions and per-file risks are in `wp4-eqs.md`.
 
-## WP7 measured validation (full transient still running)
+## WP7 measured validation (completed 2026-10-21)
 
 The pre-WP7 suite passed **285 tests in 16.76 s**. After structured TEAM36,
 conservative coupling, restart/locking, opt-in assembly and linear acceleration,
-the complete suite passed **322 tests in 92.20 s**, no failures/skips and
+the final complete suite passed **322 tests in 96.89 s**, no failures/skips and
 warnings treated as errors. JUnit uses `-o junit_family=xunit1` because the
 existing `record_property` fixtures intentionally report numerical metrics.
 The exact cp-primitive, manufactured uniform-billet enthalpy and low-field
@@ -846,7 +859,15 @@ The 25 s nominal midplane T=770 crossing is at r=26.5734 mm. The local
 homogeneous estimate delta=sqrt(2/(omega*mu0*mu_r*sigma)) has a minimum
 about 0.4017 mm along that profile; the surface value is about 11.967 mm.
 The local skin-depth expression is diagnostic, not a new constitutive model.
-The 62.5 s check remains queued until its accepted snapshot becomes available.
+
+### Independent frozen hot state at 62.5 s
+
+The nominal power is **63892.186166709 W**; radial refinement gives
+**63906.432210794 W**, a **+0.0222970%** change. The nonlinear residual is
+8.7478772e-7, with 38 Anderson iterations and 161.37 s total study time.
+Both hot studies prescribe the saved temperature field and do not integrate
+a finer-mesh thermal history. These small power differences do not establish
+pointwise permeability convergence or eliminate the visible local ripples.
 
 ### Independent short-time refinement
 
@@ -882,6 +903,83 @@ The reference induced energy remains **2.48e7 J**. Its integration interval is
 not unambiguously specified by the supplied document. The 700 Celsius
 resistivity remains **9.50e-6 ohm m**; no decimal correction or smoothing was
 introduced. Raster-figure values are approximate observations and do not
-provide an exact numerical regression dataset. The full run's reference
-assessment is pending completion; successful unit tests do not prove reference
-agreement. See `wp7-team36.md` for the remaining scope.
+provide an exact numerical regression dataset. The completed run's reference
+comparison is below; successful unit tests do not by themselves prove reference
+agreement. See `wp7-team36.md` for modeling conventions and scope.
+
+### Completed requested 70 s transient
+
+All 170 steps accepted the original nonlinear residual criteria, with 171
+finite saved states, no Anderson-to-Picard recovery and no adaptive remeshing.
+
+| Time [s] | Full-billet power [W] | Midplane axis [C] | Midplane surface [C] | Midplane T=770 crossing [mm] |
+|---:|---:|---:|---:|---:|
+| 0 | 180729.497254 | 20 | 20 | none |
+| 10 | 287766.862393 | 73.773345 | 445.494969 | none |
+| 12.5 | 309883.150731 | 112.127545 | 532.558219 | none |
+| 25 | 239293.990050 | 342.909489 | 841.476494 | 26.573402 |
+| 49.5 | 86575.662182 | 640.090111 | 835.562629 | 20.740842 |
+| 62.5 | 63892.186167 | 707.714014 | 833.008175 | 16.632756 |
+| 70 | 57468.088289 | 729.151204 | 833.425855 | 13.788017 |
+
+The power maximum is 631867.793981 W at 19 s. The maximum saved P2 nodal
+temperature over the entire history is 1075.426851 C at 36 s, r=29.568182 mm,
+z=424.575 mm. The global maximum at 70 s is 958.026788 C. These are distinct
+from the reference midplane probes and have no supplied local reference.
+
+| Whole-run metric | Observed value |
+|---|---:|
+| Full billet mass | 22.1953520976 kg |
+| Lagged-source induced energy | 12686658.9999077 J |
+| Net outward boundary energy | 752486.7386272 J |
+| Discrete BE storage | 11933879.6871877 J |
+| Physical cp-integrated enthalpy rise | 11890322.7246110 J |
+| Relative integrated discrete energy defect | 2.3061556e-5 |
+| Relative physical enthalpy defect | 0.0034563502 |
+| Maximum single-step discrete balance defect | 9.0567999e-5 |
+| Maximum EM row backward residual | 9.9987639e-7 |
+| Maximum heat row backward residual | 9.9412390e-9 |
+| Maximum parent-cell power-transfer defect | 2.9104779e-16 |
+| Maximum conforming trace jump L2 | 1.6167032e-19 |
+
+The finite-element endpoint/cellwise cp discretization is preserved; its
+discrete storage need not equal the physical cp primitive. Both defects are
+reported without changing the equations or compensating the source afterwards.
+The source convention is RMS and full-billet power includes the symmetry factor
+two. Energy is reconstructed from preceding-state power times the actual dt.
+
+Artifact validation rebuilt the deterministic mesh/fingerprint and checked
+the 171x53613 thermal history, finite complex final field, ten NPZ CRCs
+(including one recovery backup), seven 601-point profiles and twenty PNG/PDF
+files. The source-to-preceding-power difference is at most 4.50e-11 relative,
+including the retained thermal r+1e-12 regularization. Evidence is saved locally
+in `results/wp7-team36-70s/artifact_validation.json` and `assessment.json`.
+Generated outputs and scratch/cache files remain Git-ignored.
+
+The elapsed counter is 11431.47 s (about 3 h 10 min), including accumulated
+resume phases; it is not the total development campaign or a controlled timing
+comparison. Median recorded EM/heat times are 35.64/7.26 s. EM iterations
+min/median/max are 21/26/67, with 5617 assemblies over accepted-state records.
+LU/Krylov counters cover only the final process since resume: EM 965/76278,
+heat 2/16991. A working-set snapshot near 31 s was about 698 MB; no whole-run
+peak-memory measurement is claimed.
+
+### Quantitative reference findings and remaining limitations
+
+Reference Fig. 6 visually suggests about 350 kW for C=20 and 300 kW for C=100;
+the computed C=20 maximum is about 81% above the 350 kW estimate. The falling
+power trend agrees. At 62.5 s, reference Fig. 7 suggests about 717 C on axis,
+823–825 C at the surface and a 770 C crossing near 16 mm; the computed values
+are 707.714 C, 833.008 C and 16.633 mm. These are raster estimates, not exact
+regression targets. The computed axial permeability is 335.46 versus roughly
+550–560 in the figure, and local permeability ripples remain visible.
+
+The unchanged legacy 700 C resistivity gives sigma=0.1053 MS/m and conflicts
+with the paper's smooth plotted conductivity trend. The paper has no resistivity
+table. Its role in the power discrepancy is a hypothesis; no modified-data
+control run was executed. Low-field material interpolation and the
+paper's alternative B–H parameterization also require separate assessment.
+The paper's 2.48e7 J is retained without assigning it an unsupported 70 s horizon.
+No full-run temporal/thermal spatial convergence, pointwise permeability
+convergence or off-midplane hotspot validation is claimed. Adaptive remeshing
+and the next work package remain unstarted.
