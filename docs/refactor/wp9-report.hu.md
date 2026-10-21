@@ -258,3 +258,38 @@ eredménye és az új, végig ugyanazon monitorral készülő 80 s-os indítás
 a következő záró bejegyzésben szerepel. A v2 6,5 s-os adatai érvényes
 korábbi hálóval készült megoldások, de a végső reprodukálható referenciasor
 a végleges monitorral 0 s-tól készül; az összehasonlító próbák megmaradnak.
+
+## Végleges checkpoint és aktív 80 s-os referenciafutás
+
+- Végleges forrás: **`c201d40`**, ág: `work/wp9-sparse-newton`.
+- Teljes regresszió: **526/526 sikeres**, **168,65 s**; nulla skip/hiba,
+  figyelmeztetések hibaként kezelve. Célzott sáv/remesh kör: **40/40**,
+  40,76 s. `git diff --check` sikeres.
+- A végleges sűrűségmegtartás nagy hálós, 6,5→7 s újraindítási próbája zöld;
+  numerikus eredményei az előző bekezdésben szerepelnek.
+- A teljes, végig azonos monitorral készülő futás **2026-10-21 14:59:11**
+  helyi időben indult, Python PID **5312**.
+- **Aktív kimenet:** `results/team36-a-newton-penetration-80s-dt0p5-v3/`.
+  V1/V2 leállt próbák, a végleges futás értékeléséhez a v3 használandó.
+- Paraméterek: cikk A/C=20, mindkét fizika Newton; 0..1 s között 0,2 s,
+  utána 0,5 s, explicit cikkidőkkel; penetrációs monitor, 2δ hideg oldali
+  mélység és további δ meleg oldali ráhagyás.
+- Kezdeti hőmérséklet mindenütt friss 20 °C. A régi hideg A csak ellenőrzött
+  mágneses kezdőbecslés; az új hálón tényleges Newton-megoldás készül.
+- Ellenőrzött előrehaladás: **0,4 s**, **32405 EM DOF**, **194578,356 W**;
+  a folyamat aktív, hibakimenet üres, munkahalmaz kb. **0,63 GB**
+  (pillanatnyi érték, nem csúcs). A tízperces munkamenetbeli monitor aktív.
+
+Reprodukáló indítás a Gmsh 4.14.1 SDK-val beállított Python-környezetben:
+
+```text
+python -u -m scikit_femm.benchmarks.team36_validation --method newton --refinement penetration --step 0.5 --cold-seed results/team36-a-adaptive1-80s-dt0p5 --output results/team36-a-newton-penetration-80s-dt0p5-v3
+```
+
+A teljes 80 s-os eredmény és automatikus plot/export még futási feladat.
+A jelen jelentés végrehajtott solver-/rövid benchmark-/hálóellenőrzéseket
+és az indítást igazolja, nem állítja a végső energia vagy a későbbi Curie-front
+validációjának befejezését. Minden kódmódosítás a cél-tárolóban maradt;
+új Python-csomag telepítése, referencia-tároló módosítása, forrásfájl törlése
+vagy mozgatása nem történt. A részletes fájltáblázat a 33 érintett forrás-,
+teszt- és dokumentációs útvonalat lefedi. Új munkacsomag nem indult.
