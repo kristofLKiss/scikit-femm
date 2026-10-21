@@ -524,3 +524,21 @@ and numerical outputs above are retained; no file is removed or moved.
 
 These modules replace no supported entry point. Full per-file source and
 documentation reporting: `team36-full-validation-results.hu.md`.
+
+## WP9 incremental audit (2026-10-21)
+
+No file is removed or moved. All modified files, consumers, reasons, tests
+and risks are recorded in `wp9-report.hu.md`. New tracked modules:
+
+| Source | Classification / purpose / consumers | Evidence and risk |
+|---|---|---|
+| `scikit_femm/solvers/tangents.py` | KEEP: generic sparse chains/scatter/cache; used by both physical tangents, material derivatives and Solver. | Native-family Jv and mesh-cache tests; fallback requires local laws. |
+| `scikit_femm/physics/magnetic/tangent.py` | KEEP: actual magnetic reduction derivative; called by MagneticProblem. | Scalar/tensor/complex/BE circuit tests and full-size frozen states; existing conventions retained. |
+| `scikit_femm/physics/thermal/tangent.py` | KEEP: conduction/capacity/boundary derivative; called by HeatProblem. | BE/radiation/variable-density checks; custom nonlinear boundary needs a tangent. |
+| `tests/test_sparse_newton.py` | KEEP: tangent and electric/Newton API regressions; pytest. | Directional differences and constrained direct/Newton comparisons. |
+| `tests/test_penetration_mesh.py` | KEEP: cold surface, saturation, hot allowance and two-physics Newton restart; pytest. | Analytical bands and short coupled run; full spatial convergence remains separate. |
+
+Original material-table and pre-extraction AST reference digests are retained.
+New derivative APIs and three independently tested boundary execution fixes are
+projected out of old AST equality; original material evaluation and weak forms
+remain protected by the old digest. No supported consumer is removed.

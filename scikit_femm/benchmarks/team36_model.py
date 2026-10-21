@@ -69,6 +69,23 @@ class _PaperMagneticModel(MagneticConstitutiveModel):
         slope=c+d*(self.mu_initial-1)
         return np.divide(self.forward_b(h,temperature),MU0*h,out=np.array(slope,copy=True),where=h!=0)
 
+    def reluctivity_derivative(self, *, n_elements, state=None, **fields):
+        """Implicit Eq. (3) derivative, including the Model A/B coefficients."""
+        b = abs(self._as_element_array('Bmag', fields['Bmag'], n_elements))
+        t = self._temperature_c(self._as_element_array('T', fields['T'], n_elements))
+        c, d = self._coefficients(t)
+        nu = self.reluctivity(n_elements=n_elements, state=state, **fields)
+        x = MU0*b*nu
+        y = x*(self.mu_initial-1)/self.Bs
+        root = np.sqrt((y-1)**2+4*self.a*y)
+        denominator = y+1+root
+        mp = 2*(self.mu_initial-1)*(1+(1+(2*self.a-1)*y)/root)/denominator**2
+        # Stable M-x*M': avoid subtracting nearly equal values at low field.
+        ratio = MU0*nu*(self.mu_initial-1)/self.Bs
+        derivative = (d*2*self.Bs*ratio**2*(1+(y+2*self.a-1)/root)/
+                      (denominator**2*(c+d*mp)*MU0))
+        return derivative
+
     def reluctivity(self,*,n_elements,state=None,**fields):
         if 'Bmag' not in fields or 'T' not in fields:
             raise ValueError('Article magnetic laws require Bmag and T.')
@@ -178,6 +195,12 @@ class Team36PaperThermalModel(ThermalConstitutiveModel):
     def density(self,*,n_elements,state=None,**fields):
         return np.full(n_elements,self.rho)
 
+    def temperature_derivatives(self, *, n_elements, state=None, **fields):
+        from ..solvers.tangents import interpolation_slope
+        t = self._temperature(n_elements, fields)
+        return (interpolation_slope(t, K_T_C, K_VALUES),
+                self.rho*interpolation_slope(t, CP_T_C, CP_VALUES))
+
 
 class Team36BatchedMagneticModel(Team36TemperatureMagneticModel):
     """Same Model A interpolation, evaluated in batches for nonuniform T.
@@ -239,6 +262,7 @@ class Team36Parameters:
     heat_precision: float = 1e-8
     max_iter: int = 300
     em_method: str = 'anderson'
+    heat_method: str = 'picard'
     material_model: str = 'legacy'
     property_source: str = 'legacy'
     mesh_sizing: str = 'legacy'
@@ -252,7 +276,8 @@ class Team36Parameters:
             'skin_dr_m','core_dr_m','bulk_dz_m','end_width_m','end_dz_m','air_size_m','copper_size_m')
         if any(not np.isfinite(getattr(self, name)) or getattr(self, name) <= 0 for name in positive):
             raise ValueError('Geometry, mesh controls and excitation must be positive and finite.')
-        if (self.order not in (1, 2) or self.em_method not in ('picard','anderson')
+        if (self.order not in (1, 2) or self.em_method not in ('picard','anderson','newton','hybrid')
+                or self.heat_method not in ('picard','newton','hybrid')
                 or self.half_turns < 1 or self.skin_width_m >= self.radius_m
                 or self.end_width_m >= self.half_length_m
                 or 2*self.turn_wall_m >= min(self.turn_radial_width_m, self.turn_axial_length_m)
@@ -293,6 +318,10 @@ class SurfaceLoss:
         self.Tinf, self.Tlin0 = ambient_c+273.15, 293.15
         self.convection = HeatConvectionModel(self.h, self.Tinf)
         self.radiation = HeatRadiationModel(emissivity=self.emissivity, Tinf=self.Tinf, Tlin0=self.Tlin0)
+
+    def jacobian_correction(self, basis, **fields):
+        radiation_fields = {**fields, 'Tinf': np.full(basis.dx.shape, fields.get('Tinf', self.Tinf))}
+        return self.radiation.jacobian_correction(basis, **radiation_fields)
 
     def assemble(self, basis, **fields):
         kc, fc = self.convection.assemble(basis, **fields)

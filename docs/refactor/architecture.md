@@ -602,3 +602,20 @@ Weakly excited rows must satisfy the existing linear tolerance; otherwise the
 current matrix is refactorized and checked again. This changes linear accuracy
 validation, not assembly, material laws, nonlinear tolerances or mesh identity
 rules. Consistent sparse magnetic Newton tangents remain a recorded follow-up.
+
+## WP9: sparse Newton and field-owned penetration refinement
+
+Physics problems expose `assemble_residual_jacobian`. Magnetic/thermal modules
+own their element chain rules; `solvers/tangents.py` owns generic sparse scatter,
+cache, real-block and reduced-DOF operations. Solver retains custom tangents,
+the small numerical oracle, Picard recovery and strict row residual acceptance.
+Electric systems use exact affine residual/Jacobian operators with existing
+conductor/gauge constraints. The material-owned MeshPolicy API is unchanged.
+
+TEAM36 selects EM and heat Newton independently. Optional penetration refinement
+derives local secant skin depth from actual harmonic B and transport laws.
+The fine band extends 2 delta into the cold side and an extra delta into the
+hot side; a cold surface starts fine. Existing row mapping, Gmsh policies and
+enthalpy remapping retain geometry/transfer responsibilities. Temperature-based
+refinement remains reproducible. Design: `wp9-sparse-newton.md`; per-file
+validation and limits: `wp9-report.hu.md`.

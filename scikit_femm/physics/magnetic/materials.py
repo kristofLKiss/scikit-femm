@@ -153,6 +153,26 @@ class MagneticConstitutiveModel:
         raise NotImplementedError(
             f"{self.__class__.__name__}.tangent_coefficients() is not implemented."
         )
+
+    def reluctivity_derivative(self, *, n_elements, state=None, **fields):
+        """d(nu)/d(Bmag) for a memoryless element-local custom law."""
+        from ...solvers.tangents import local_derivative
+        if self.is_history_dependent:
+            raise ValueError('Newton requires a validated trial/commit tangent contract.')
+        if 'Bmag' not in self.iteration_fields:
+            return np.zeros(n_elements)
+        return local_derivative(lambda b: self.reluctivity(
+            n_elements=n_elements, state=state, **{**fields, 'Bmag': b}), fields['Bmag'])
+
+    def reluctivity_tensor_derivative(self, *, n_elements, state=None, **fields):
+        from ...solvers.tangents import local_derivative
+        if self.is_history_dependent:
+            raise ValueError('Newton requires a validated trial/commit tangent contract.')
+        keys = ('nu_xx', 'nu_xy', 'nu_yx', 'nu_yy')
+        if 'Bmag' not in self.iteration_fields:
+            return {key: np.zeros(n_elements) for key in keys}
+        return {key: local_derivative(lambda b: self.reluctivity_tensor(
+            n_elements=n_elements, state=state, **{**fields, 'Bmag': b})[key], fields['Bmag']) for key in keys}
     def update_state(self, *, state: Any = None, **fields) -> Any:
         if self.is_history_dependent:
             raise NotImplementedError(
@@ -281,6 +301,14 @@ class LosslessBHCurveModel(MagneticConstitutiveModel):
         Bsafe = np.maximum(np.abs(Bmag), self.eps_B)
         H = np.interp(Bsafe, self.b, self.h)
         return H / Bsafe
+
+    def reluctivity_derivative(self, *, n_elements, state=None, **fields):
+        from ...solvers.tangents import interpolation_slope
+        b = self._as_element_array('Bmag', fields['Bmag'], n_elements)
+        safe = np.maximum(abs(b), self.eps_B)
+        h = np.interp(safe, self.b, self.h)
+        derivative = (interpolation_slope(safe, self.b, self.h)*safe-h)/safe**2
+        return np.where(abs(b) > self.eps_B, derivative*np.sign(b), 0.)
 
     def __str__(self):
         return f"LosslessBHCurveModel(n_points={len(self.b)})"
@@ -524,6 +552,23 @@ class FEMMNonlinearHysteresisBHModel(MagneticConstitutiveModel):
         """
         return np.interp(np.abs(Bmag), self.b, self.dhdb)
 
+    def reluctivity_derivative(self, *, n_elements, state=None, **fields):
+        from ...solvers.tangents import interpolation_slope
+        b = np.asarray(fields['Bmag'], dtype=float)
+        safe = np.maximum(abs(b), self.eps_B)
+        h = self._get_h(safe)
+        hp = interpolation_slope(safe, self.b, self.h)
+        result = (hp*safe-h)/safe**2
+        omega = float(fields['omega'])
+        if abs(omega) >= 1e-15 and self.frequency_dependent and abs(self.phi_hmax) >= 1e-15:
+            hs = np.maximum(abs(h), self.eps_H)
+            hsp = np.where(abs(h) > self.eps_H, np.sign(h)*hp, 0.)
+            factor = np.deg2rad(self.phi_hmax)/self.mu_eff_max
+            theta = factor*safe/hs
+            theta_prime = factor*(hs-safe*hsp)/hs**2
+            result = np.exp(1j*theta)*(result+1j*h/safe*theta_prime)
+        return np.where(abs(b) > self.eps_B, result*np.sign(b), 0.)
+
     def _apply_okelly_hysteresis(self, Bmag: np.ndarray, H: np.ndarray, omega: float):
         if (
             abs(omega) < 1e-15
@@ -702,6 +747,22 @@ class Team36TemperatureMagneticModel(MagneticConstitutiveModel):
                 H[i] = self._H_from_B_for_temperature(Bsafe[i], fT[i])
 
         return H / Bsafe
+
+    def reluctivity_derivative(self, *, n_elements, state=None, **fields):
+        b = self._as_element_array('Bmag', fields['Bmag'], n_elements)
+        t = self._as_element_array('T', fields['T'], n_elements)
+        ft = self.f_temperature(t)
+        if np.allclose(ft, ft[0]):
+            ft = np.full(n_elements, ft[0])  # Match the production shortcut.
+        mu = 1+ft[:, None]*self.mu20_table
+        table = MU0*mu*self.H_table
+        safe = np.maximum(abs(b), self.eps_B)
+        right = np.clip(np.sum(safe[:, None] >= table, axis=1), 1, len(self.H_table)-1)
+        left = right-1; rows = np.arange(n_elements)
+        slope = (self.H_table[right]-self.H_table[left])/(table[rows, right]-table[rows, left])
+        h = self.H_table[left]+slope*(safe-table[rows, left])
+        derivative = (slope*safe-h)/safe**2
+        return np.where((safe >= table[:, -1]) | (abs(b) <= self.eps_B), 0., derivative*np.sign(b))
 
     def __str__(self):
         return (

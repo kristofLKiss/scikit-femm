@@ -33,9 +33,12 @@ class CurieMeshControls:
     guard_m: float = .0003
     remap_rtol: float = 1e-10
     remap_quadrature_rtol: float = 1e-4
+    refinement: str = 'temperature'
 
     def __post_init__(self):
-        if any(not np.isfinite(v) or v<=0 for v in asdict(self).values()):
+        if self.refinement not in ('temperature','penetration'):
+            raise ValueError('Refinement must be temperature or penetration.')
+        if any(not np.isfinite(v) or v<=0 for k,v in asdict(self).items() if k!='refinement'):
             raise ValueError('Adaptive controls must be positive and finite.')
         if (self.transition_dr_m>min(self.cold_dr_m,self.hot_dr_m)
                 or self.guard_m<2*self.transition_dr_m or self.remap_rtol>=1
@@ -70,6 +73,24 @@ def _patches(p,bands):
 def initial_plan(p,controls,*,temperature_c=None):
     """Resolve a uniform initial temperature without inventing absent phases."""
     t=p.initial_temperature_c if temperature_c is None else temperature_c
+    if controls.refinement=='penetration':
+        from .team36_front import penetration_band
+        from .team36_model import Team36PaperModelA,Team36PaperModelB,paper_conductivity
+        if p.material_model not in ('paper-a','paper-b') or p.property_source!='paper':
+            raise ValueError('Penetration refinement currently requires the validated paper A/B laws.')
+        law=(Team36PaperModelA(C=p.model_c,Tc=p.curie_c) if p.material_model=='paper-a'
+             else Team36PaperModelB(alpha=p.model_alpha,Tc=p.curie_c))
+        r=np.array([0.,p.radius_m]); temperatures=np.full(2,t+273.15)
+        band=penetration_band(r,temperatures,np.zeros(2),law,paper_conductivity,p)
+        bands=[]
+        if band is None:
+            bands=[('hot',0.,p.radius_m,controls.hot_dr_m,'hot')]
+        else:
+            a,b=band
+            if a>0:bands.append(('core',0.,a,controls.cold_dr_m,'core'))
+            bands.append(('penetration',a,b,controls.transition_dr_m,'penetration'))
+            if b<p.radius_m:bands.append(('hot',b,p.radius_m,controls.hot_dr_m,'hot'))
+        return CurieMeshPlan(_patches(p,bands),band,band,'low-field penetration seed; EM correction follows')
     if t<p.curie_c-controls.below_curie_c:
         r=p.radius_m-p.skin_width_m
         bands=[('cold',0.,r,controls.cold_dr_m,'cold'),
@@ -118,10 +139,10 @@ def plan_envelope(setup,temperature,controls,previous=None):
     return CurieMeshPlan(_patches(p,bands),(float(a),float(b)),required,'transition envelope moved')
 
 
-def plan_mesh(setup,temperature,controls,previous=None):
+def plan_mesh(setup,temperature,controls,previous=None,*,field=None):
     """Follow the local front with conforming z-dependent radial node rows."""
     from .team36_front import front_plan
-    return front_plan(setup,temperature,controls,previous)
+    return front_plan(setup,temperature,controls,previous,field=field)
 
 
 def remesh_state(setup,temperature,field,plan,controls,*,output_directory):
@@ -143,7 +164,7 @@ def remesh_state(setup,temperature,field,plan,controls,*,output_directory):
     if remap.report['quadrature_relative']>controls.remap_quadrature_rtol:
         raise RuntimeError('Enthalpy overlay/native quadrature discrepancy exceeds remap budget; retain old mesh.')
     seed=None if field is None else magnetic_seed(setup,field,Basis(candidate.em.skmesh,candidate.em.elemtype))
-    label_regions(candidate,remap.temperature,controls)
+    label_regions(candidate,remap.temperature,controls,field=seed)
     return candidate,remap.temperature,seed,remap.report
 
 
@@ -200,6 +221,8 @@ def _run(p,c,times,destination,resume,verbose,initial_state):
     rows=[]; events=[]; first=0; energy=0.; elapsed=0.
     if resume:
         recorded=json.loads((destination/'metadata.json').read_text())
+        recorded['parameters']=asdict(Team36Parameters(**recorded['parameters']))
+        recorded['controls']=asdict(CurieMeshControls(**recorded['controls']))
         config['initial_state']=recorded['initial_state']
         if recorded!=config: raise ValueError('Adaptive checkpoint configuration does not match.')
         with np.load(checkpoint,allow_pickle=False) as z:
@@ -213,7 +236,7 @@ def _run(p,c,times,destination,resume,verbose,initial_state):
             from .team36_front import label_regions
             setup.em.skmesh=replace(setup.em.skmesh,doflocs=z['em_p'].copy())
             setup.heat.skmesh=replace(setup.heat.skmesh,doflocs=z['heat_p'].copy())
-            label_regions(setup,t,c)
+            label_regions(setup,t,c,field=seed)
             if _fingerprint(setup)!=str(z['mesh_sha256']): raise ValueError('Adaptive checkpoint mesh changed.')
             ledger=json.loads(str(z['restart_data']))
         rows=ledger['rows'][:first+1]; events=[v for v in ledger['events'] if v['step']<=first]
@@ -228,14 +251,33 @@ def _run(p,c,times,destination,resume,verbose,initial_state):
         else:
             old,t,seed=initial_state
             if old.params!=p: raise ValueError('External state must use the selected parameters/materials.')
-            plan=plan_mesh(old,t,c)
+            plan=plan_mesh(old,t,c,field=seed)
             setup,t,seed,report=remesh_state(old,t,seed,plan,c,output_directory=destination/'mesh_0000')
             events.append(dict(step=0,time_s=float(times[0]),reason='external initial state',transfer=report))
     _write_json(destination/'metadata.json',config)
     em_linear,heat_linear=RecycledLUSolver(),RecycledLUSolver()
-    balance=dict(storage_w=0.,boundary_loss_w=0.,source_w=0.,balance_relative=0.,heat_residual=0.)
+    balance=dict(storage_w=0.,boundary_loss_w=0.,source_w=0.,balance_relative=0.,heat_residual=0.,
+                 heat_iterations=0,heat_seconds=0.,heat_jacobians=0,heat_jacobian_nnz=0)
     for k in range(first,len(times)):
         field,em_report=solve_magnetic_state(setup,t,seed,linear_solver=em_linear)
+        if c.refinement=='penetration':
+            # Resolve field-dependent density at the same physical time before
+            # accepting power or advancing heat. A low-field seed is not a
+            # saturated cold-billet mesh estimate.
+            for mesh_iteration in range(8):
+                corrected=plan_mesh(setup,t,c,previous=plan,field=field)
+                if corrected.signature==plan.signature:break
+                setup,t,seed,report=remesh_state(setup,t,field,corrected,c,
+                    output_directory=destination/f'mesh_{k:04d}_em_{mesh_iteration:02d}')
+                events.append(dict(step=k,time_s=float(times[k]),reason='EM penetration monitor correction',
+                    transfer=report))
+                plan=corrected
+                em_linear,heat_linear=RecycledLUSolver(),RecycledLUSolver()
+                field,em_report=solve_magnetic_state(setup,t,seed,linear_solver=em_linear)
+            else:
+                raise RuntimeError('Penetration mesh did not stabilize in eight corrections at one time; state not accepted.')
+            from .team36_front import label_regions
+            label_regions(setup,t,c,field=field)
         loss=JouleLossEvaluator(setup.em,materials=setup.billet_names).evaluate(field,convention='rms')
         transfer=transfer_joule_source(setup,loss)
         profile=radial_profile(setup,t,field)
@@ -243,10 +285,19 @@ def _run(p,c,times,destination,resume,verbose,initial_state):
             center_c=float(profile['temperature_c'][0]),surface_c=float(profile['temperature_c'][-1]),
             em_residual=em_report['residual'],em_iterations=em_report['iterations'],
             em_seconds=em_report['seconds'],thermal_dofs=len(t),em_dofs=len(field),
+            em_method=em_report['method'],em_jacobians=em_report.get('jacobians',0),
+            em_jacobian_nnz=em_report.get('jacobian_nnz',0),
+            em_newton_fallbacks=em_report.get('newton_fallbacks',0),
             transfer_relative=transfer,interface_jump_l2=max((i.l2_norm(i.evaluate(field).jump) for i in setup.interfaces),default=0.),
             **balance)
         if resume and k==first:
             row={**row,**rows[-1]}
+        # Historical checkpoints predate additive Newton diagnostics.
+        for prior in rows:
+            for key in ('em_jacobians','em_jacobian_nnz','em_newton_fallbacks',
+                        'heat_iterations','heat_seconds','heat_jacobians','heat_jacobian_nnz'):
+                prior.setdefault(key,0)
+            prior.setdefault('em_method',p.em_method)
         rows=rows[:k]+[row]
         _save_state(destination/f'state_{k:04d}.npz',setup,t,field,plan,k)
         _save_state(checkpoint,setup,t,field,plan,k,restart_data=dict(
@@ -262,11 +313,15 @@ def _run(p,c,times,destination,resume,verbose,initial_state):
         if k==len(times)-1: break
         dt=float(times[k+1]-times[k])
         heat_solver=Solver(setup.heat,times=times[k:k+2],initial_solution=t,max_iter=p.max_iter,
-                           relaxation=.7,adaptive_relaxation=True,linear_solver=heat_linear)
+                           relaxation=.7,adaptive_relaxation=True,linear_solver=heat_linear,
+                           nonlinear_method=p.heat_method)
         new_t=heat_solver.solve_step(1,u_prev=t,transient=True)
         balance=thermal_balance(setup,t,new_t,dt)
         balance['heat_residual']=heat_solver.step_reports[-1]['residual']
-        new_plan=plan_mesh(setup,new_t,c,previous=plan)
+        heat_report=heat_solver.step_reports[-1]
+        balance.update(heat_iterations=heat_report['iterations'],heat_seconds=heat_report['seconds'],
+            heat_jacobians=heat_report.get('jacobians',0),heat_jacobian_nnz=heat_report.get('jacobian_nnz',0))
+        new_plan=plan_mesh(setup,new_t,c,previous=plan,field=field)
         seed=field
         if new_plan.signature!=plan.signature:
             candidate,new_t,seed,report=remesh_state(setup,new_t,field,new_plan,c,
@@ -280,7 +335,7 @@ def _run(p,c,times,destination,resume,verbose,initial_state):
             em_linear,heat_linear=RecycledLUSolver(),RecycledLUSolver()
         else:
             from .team36_front import label_regions
-            label_regions(setup,new_t,c)
+            label_regions(setup,new_t,c,field=field)
         t,plan=new_t,new_plan
         energy+=row['power_w']*dt
     _write_json(destination/'run_summary.json',dict(completed=True,states=len(rows),remeshes=len(events),

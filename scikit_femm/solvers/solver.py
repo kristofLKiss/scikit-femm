@@ -123,6 +123,10 @@ class Solver:
         self.residual_history = []
 
         self.step_reports = []
+        self.jacobian_count = 0
+        self.jacobian_nnz = 0
+        self.jacobian_source = None
+        self.newton_fallback_count = 0
 
         self._snapshot_runtime_inputs()
         self._validate_runtime_inputs()
@@ -722,6 +726,8 @@ class Solver:
                   if hasattr(mat, 'state')}
         previous_solution = self.solution
         self.assembly_count = self.linear_solve_count = 0
+        self.jacobian_count = self.jacobian_nnz = self.newton_fallback_count = 0
+        self.jacobian_source = None
         self.residual_history, self.update_history, self.relaxation_history = [], [], []
         self.converged = False
         self.n_iter = 0
@@ -743,7 +749,9 @@ class Solver:
             self.step_reports.append(dict(step=k, converged=self.converged, iterations=self.n_iter,
                 residual=self.residual_history[-1] if self.residual_history else None,
                 assemblies=self.assembly_count, linear_solves=self.linear_solve_count,
-                seconds=perf_counter()-started, method=self.nonlinear_method))
+                seconds=perf_counter()-started, method=self.nonlinear_method,
+                jacobians=self.jacobian_count, jacobian_nnz=self.jacobian_nnz,
+                jacobian_source=self.jacobian_source, newton_fallbacks=self.newton_fallback_count))
 
     def _solve_step(self, k, *, u_prev=None, transient=False):
         self.current_step = int(k)
@@ -818,10 +826,23 @@ class Solver:
                     return real_blocks((A @ trial-b)[free])
                 y = real_blocks(z[free])
                 provider = getattr(self.problem, 'residual_jacobian', None)
-                J = provider(z, free=free, residual=residual_real) if provider else numerical_tangent(residual_real, y)
+                sparse_provider = getattr(self.problem, 'assemble_residual_jacobian', None)
+                if provider is not None:
+                    J = provider(z, free=free, residual=residual_real)
+                    self.jacobian_source = 'custom'
+                elif sparse_provider is not None:
+                    from .tangents import reduced_jacobian
+                    full = sparse_provider(z, matrix=K, transient=transient, u_prev=u_prev,
+                        dt=self.step_dt(self.current_step) if transient else None)
+                    J = reduced_jacobian(full, free, complex_field=complex_field)
+                    self.jacobian_source = 'sparse-element'
+                else:
+                    J = numerical_tangent(residual_real, y)
+                    self.jacobian_source = 'numerical-oracle'
+                self.jacobian_count += 1
+                self.jacobian_nnz = max(self.jacobian_nnz, int(J.nnz))
                 try:
-                    delta = solve_linear_system(J, -residual_real(y)).solution
-                    self.linear_solve_count += 1
+                    delta = self.solve_algebraic_system(J, -real_blocks((K @ z-rhs)[free]))
                     direction = np.zeros_like(z)
                     direction[free] = from_real_blocks(delta, complex_field)
                     alpha = 1.0
@@ -830,22 +851,36 @@ class Solver:
                         raise
                     direction = picard_direction()
                     alpha = self.relaxation
+                    self.newton_fallback_count += 1
             else:
                 direction = picard_direction()
 
             # A fixed residual scale avoids accepting steps merely by inflating A(z).
-            scales = np.asarray(abs(K) @ abs(z)) + abs(rhs)
+            # A zero field has no flux scale on unloaded rows. Include the
+            # proposed increment so their first nonzero residual does not get
+            # divided by machine epsilon. Freeze this scale during the search.
+            scales = np.asarray(abs(K) @ (abs(z)+abs(direction))) + abs(rhs)
             scales = np.maximum(scales, np.finfo(float).eps*max(float(np.max(scales)), np.finfo(float).tiny))
             old_merit = np.linalg.norm((K @ z-rhs)[free]/scales[free])
             accepted = False
+            error = old_error
             for attempt in range(2 if use_newton and self.newton_fallback else 1):
                 if attempt:
                     direction, alpha = picard_direction(), self.relaxation
+                    self.newton_fallback_count += 1
                 for backtrack in range(self.max_backtracks+1):
                     trial = z+alpha*direction
                     if len(D):
                         trial[D] = 0 if x is None else x[D]
-                    A, b, _, _ = assemble(trial)
+                    try:
+                        A, b, _, _ = assemble(trial)
+                    except ValueError:
+                        # Out-of-range constitutive trials may be rejected by
+                        # line search; they never become an accepted state.
+                        if use_newton:
+                            alpha *= self.relaxation_shrink
+                            continue
+                        raise
                     error = scaled_residual(A, trial, b, D)
                     merit = np.linalg.norm((A @ trial-b)[free]/scales[free])
                     needs_search = use_newton or (self.adaptive_relaxation and self.reject_worse_steps)

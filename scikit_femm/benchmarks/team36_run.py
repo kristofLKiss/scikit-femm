@@ -63,7 +63,8 @@ def solve_magnetic_state(setup, temperature, previous=None, *, linear_solver=Non
         em.materials[name].Sigma = setup.conductivity(
             temperatures[em.skmesh.subdomains[name]])
     solver = Solver(em, initial_solution=previous, max_iter=p.max_iter,
-        relaxation=.1, adaptive_relaxation=False,linear_solver=linear_solver)
+        relaxation=.1, adaptive_relaxation=False,linear_solver=linear_solver,
+        nonlinear_method=p.em_method if p.em_method in ('newton','hybrid') else 'picard')
     if p.em_method=='anderson':
         from .team36_solver import solve_harmonic_anderson
         return solve_harmonic_anderson(solver)
@@ -199,7 +200,8 @@ def _run_team36(params=None, *, times=None, output_directory='results/wp7-team36
     from ..solvers.recycling import RecycledLUSolver
     em_linear,heat_linear=RecycledLUSolver(),RecycledLUSolver()
     heat_solver = Solver(setup.heat,times=times,initial_solution=history[first],
-        max_iter=p.max_iter, relaxation=.7,adaptive_relaxation=True,linear_solver=heat_linear)
+        max_iter=p.max_iter, relaxation=.7,adaptive_relaxation=True,linear_solver=heat_linear,
+        nonlinear_method=p.heat_method)
     losses = JouleLossEvaluator(setup.em,materials=BILLET_NAMES,
         categories={name:'iron_eddy' for name in BILLET_NAMES})
     probe = ScalarFieldEvaluator(Basis(setup.heat.skmesh,setup.heat.elemtype),geomtype='axi')
@@ -291,6 +293,8 @@ def main(argv=None,*,defaults=None):
     parser.add_argument('--growth-rate',type=float,default=.3)
     parser.add_argument('--model-c',type=float,default=20.)
     parser.add_argument('--alpha',type=float,default=6.)
+    parser.add_argument('--em-method', choices=('anderson','picard','newton','hybrid'), default='anderson')
+    parser.add_argument('--heat-method', choices=('picard','newton','hybrid'), default='picard')
     parser.add_argument('--adaptive',action='store_true',help='Follow the thermal transition with conforming quads.')
     parser.add_argument('--cold-dr',type=float,default=.0002)
     parser.add_argument('--transition-dr',type=float,default=.00005)
@@ -303,7 +307,7 @@ def main(argv=None,*,defaults=None):
     p=Team36Parameters(material_model=args.material,property_source=args.properties,
         mesh_cell_type='quad' if args.adaptive else args.mesh,
         mesh_sizing='graded' if args.adaptive else args.sizing,mesh_growth_rate=args.growth_rate,
-        model_c=args.model_c,model_alpha=args.alpha)
+        model_c=args.model_c,model_alpha=args.alpha,em_method=args.em_method,heat_method=args.heat_method)
     if args.adaptive:
         from .team36_adaptive import CurieMeshControls,run_adaptive_team36
         controls=CurieMeshControls(cold_dr_m=args.cold_dr,transition_dr_m=args.transition_dr,

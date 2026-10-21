@@ -14,7 +14,29 @@ from ..mesh.quality import mesh_quality
 from ..mesh import build_conforming_interface,InterfaceMetric
 
 
-def front_plan(setup,temperature,controls,previous=None):
+def penetration_band(r,temperature,bmag,law,conductivity,params):
+    """Secant skin depth at the outermost cold trace, in SI units.
+
+    A uniform hot row has no cold-current band. Otherwise refine two skin
+    depths inward and one outward into the hot material. Temperature locates
+    the front only; the harmonic field and transport laws determine width.
+    """
+    r=np.asarray(r);temperature=np.asarray(temperature)
+    cold=temperature<params.curie_c+273.15
+    if not np.any(cold):return None
+    k=np.flatnonzero(cold)[-1]
+    front=float(r[k])
+    if k<len(r)-1:
+        front=float(np.interp(params.curie_c+273.15,temperature[k:k+2],r[k:k+2]))
+    nu=np.asarray(law.reluctivity(n_elements=1,Bmag=np.asarray(bmag)[k:k+1],T=temperature[k:k+1]))
+    sigma=np.asarray(conductivity(temperature[k:k+1]))
+    if np.any(~np.isfinite(nu)) or np.any(nu.real<=0) or np.any(~np.isfinite(sigma)) or np.any(sigma<=0):
+        raise ValueError('Penetration monitor requires positive finite secant reluctivity and conductivity.')
+    delta=float(np.sqrt(2*nu.real[0]/(2*np.pi*params.frequency_hz*sigma[0])))
+    return max(0.,front-2*delta),min(params.radius_m,front+delta)
+
+
+def front_plan(setup,temperature,controls,previous=None,*,field=None):
     from .team36_adaptive import CurieMeshPlan,_patches
     p=setup.params;c=controls
     grid=LayeredQuadGrid(Basis(setup.heat.skmesh,setup.heat.elemtype))
@@ -24,9 +46,29 @@ def front_plan(setup,temperature,controls,previous=None):
     r=np.linspace(0,p.radius_m,count)
     z=grid.z
     lo,hi=grid.bounds(temperature)
+    magnetic=None if field is None else billet_coefficients(setup,field)
+    law=setup.em.materials[setup.billet_names[0]].constitutive_model
     def monitor(zvalue):
         points=np.array([r,np.full(count,zvalue)])
         t=grid.sample(temperature,points)-273.15
+        if c.refinement=='penetration':
+            if magnetic is None:
+                raise ValueError('An accepted EM field is required for penetration refinement.')
+            value,dr,dz=grid.operators(points)
+            av=value@magnetic
+            radial=dr@magnetic
+            axial=dz@magnetic
+            # Regular A_phi vanishes on axis; its limiting B_z is 2*dA/dr.
+            bz=radial+np.divide(av,r,out=radial.copy(),where=r!=0)
+            bmag=np.sqrt(abs(axial)**2+abs(bz)**2)
+            band=penetration_band(r,t+273.15,bmag,law,setup.conductivity,p)
+            h=np.full(count,c.hot_dr_m)
+            if band is not None:
+                a,b=band
+                h[r<a]=c.cold_dr_m
+                h[(r>=a)&(r<=b)]=c.transition_dr_m
+            cumulative=np.r_[0.,np.cumsum(.5*(1/h[:-1]+1/h[1:])*np.diff(r))]
+            return h,cumulative
         h=np.where(t<p.curie_c-c.below_curie_c,c.cold_dr_m,
                    np.where(t>p.curie_c+c.above_curie_c,c.hot_dr_m,c.transition_dr_m))
         # Cell bounds cover the complete adjoining axial cells, not just their
@@ -146,7 +188,7 @@ def magnetic_seed(setup,field,target_basis):
     return result
 
 
-def label_regions(setup,temperature,controls):
+def label_regions(setup,temperature,controls,*,field=None):
     """Disjoint FE domains; the same steel law applies to every phase label."""
     em,heat=setup.em,setup.heat
     grid=LayeredQuadGrid(Basis(heat.skmesh,heat.elemtype))
@@ -154,6 +196,30 @@ def label_regions(setup,temperature,controls):
     cold=high<setup.params.curie_c-controls.below_curie_c+273.15
     hot=low>setup.params.curie_c+controls.above_curie_c+273.15
     groups={'billet_cold':np.flatnonzero(cold),'billet_curie':np.flatnonzero(~cold&~hot),'billet_hot':np.flatnonzero(hot)}
+    if controls.refinement=='penetration':
+        r=np.linspace(0,setup.params.radius_m,max(257,int(np.ceil(4*setup.params.radius_m/controls.transition_dr_m))+1))
+        coefficients=None if field is None else billet_coefficients(setup,field)
+        law=em.materials[setup.billet_names[0]].constitutive_model
+        phase=np.full(grid.basis.mesh.nelements,2,dtype=int)
+        for k,cells in enumerate(grid.layers):
+            z=(grid.z[k]+grid.z[k+1])/2
+            points=np.array([r,np.full(len(r),z)])
+            t=grid.sample(temperature,points)
+            bmag=np.zeros_like(r)
+            if coefficients is not None:
+                value,dr,dz=grid.operators(points)
+                av=value@coefficients;radial=dr@coefficients
+                bz=radial+np.divide(av,r,out=radial.copy(),where=r!=0)
+                bmag=np.sqrt(abs(dz@coefficients)**2+abs(bz)**2)
+            band=penetration_band(r,t,bmag,law,setup.conductivity,setup.params)
+            if band is not None:
+                a,b=band
+                left=np.minimum(grid.r0[cells],grid.r3[cells])
+                right=np.maximum(grid.r1[cells],grid.r2[cells])
+                phase[cells[right<a]]=0
+                phase[cells[(right>=a)&(left<=b)]]=1
+        groups={name:np.flatnonzero(phase==i) for i,name in enumerate(
+            ('billet_core','billet_penetration','billet_hot'))}
     groups={name:cells for name,cells in groups.items() if len(cells)}
     em_template=deepcopy(em.materials[setup.billet_names[0]])
     heat_template=deepcopy(next(iter(heat.materials.values())))

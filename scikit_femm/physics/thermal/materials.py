@@ -64,6 +64,21 @@ class ThermalConstitutiveModel:
             )
         return state
 
+    def temperature_derivatives(self, *, n_elements, state=None, **fields):
+        """Derivatives (dk/dT, d(rho*cp)/dT) of an element-local law."""
+        from ...solvers.tangents import local_derivative
+        if self.is_history_dependent:
+            raise ValueError('Newton requires a validated trial/commit tangent contract.')
+        if 'T' not in self.iteration_fields:
+            return np.zeros(n_elements), np.zeros(n_elements)
+        def evaluate(t, capacity=False):
+            kwargs = dict(n_elements=n_elements, state=state, **{**fields, 'T': t})
+            if capacity:
+                return self.density(**kwargs)*self.heat_capacity(**kwargs)
+            return self.conductivity(**kwargs)
+        return (local_derivative(evaluate, fields['T']),
+                local_derivative(lambda t: evaluate(t, True), fields['T']))
+
     def _as_element_array(self, name: str, value: Any, n_elements: int) -> np.ndarray:
         arr = np.asarray(value, dtype=float)
 
@@ -215,6 +230,12 @@ class TemperatureDependentThermalModel(ThermalConstitutiveModel):
 
     def density(self, *, n_elements: int, state: Any = None, **fields) -> np.ndarray:
         return np.full(n_elements, self.rho0, dtype=float)
+
+    def temperature_derivatives(self, *, n_elements, state=None, **fields):
+        from ...solvers.tangents import interpolation_slope
+        t = self._temperature_celsius(self._as_element_array('T', fields['T'], n_elements))
+        return (interpolation_slope(t, self.Tax_lambda, self.lambdaval),
+                self.rho0*interpolation_slope(t, self.Tax_cp, self.cpval))
 
     def __str__(self):
         return (

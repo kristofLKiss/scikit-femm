@@ -1178,3 +1178,27 @@ normalization/integration-interval discrepancy; no reference value was altered.
 Artifacts: ignored `results/team36-a-adaptive1-80s-dt0p5/`; 60 verified
 PNG/PDF plots and 7 actual mapped mesh exports. Details, performance and
 per-file reporting: `team36-full-validation-results.hu.md`.
+
+
+## WP9 sparse Newton validation (2026-10-21)
+
+Historical references above remain unchanged. Full regression: **516 passed
+in 187.62 s**, warnings as errors, zero failures/skips. Coverage adds native
+P1/P2/Q1/Q2 tangents, both metrics, complex/circuit blocks, BE/radiation,
+electric constraints, penetration bands and short adaptive Newton restart.
+The original TEAM36 material-table hash remains unchanged.
+
+Frozen large-mesh checks start from 90% of the accepted A field. These are
+warm-start solver comparisons, not cold-start timing or mesh independence:
+
+| Time (s) | EM DOFs | Iterations | Row residual | Relative field L2 | Power (W) | Solve (s) |
+|---|---:|---:|---:|---:|---:|---:|
+| 0 | 30489 | 4 | 5.44961e-7 | 4.00805e-8 | 185351.9658 | 11.62 |
+| 3 | 31375 | 4 | 6.76250e-7 | 7.30934e-8 | 227691.2792 | 11.56 |
+| 62.5 | 44421 | 5 | 1.44490e-9 | 6.50034e-8 | 64805.3599 | 21.18 |
+
+All use sparse element tangents without Picard fallback. Jacobian nonzeros:
+1,553,728 / 1,589,744 / 2,374,880. Relative power differences from accepted
+states are below 1.30e-7. The new penetration-mode run includes the requested
+extra hot-side delta allowance and is a separate spatial experiment.
+Full-run status and limitations: `wp9-report.hu.md`.

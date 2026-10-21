@@ -61,6 +61,7 @@ class ElectrostaticSolution:
     conductor_charges: dict[str, float]
     scaled_free_residual: float
     charge_balance: float
+    nonlinear_report: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -76,9 +77,21 @@ class ElectrostaticSystem:
     boundaries: dict[str, ElectrostaticBoundaryData]
     intorder: int
 
-    def solve(self, *, gauges=None, residual_tolerance=1e-10):
+    def jacobian(self, potential=None):
+        """Exact potential derivative; supported dielectric laws are linear in V."""
+        return self.matrix.copy().tocsr()
+
+    def residual(self, potential):
+        value = np.asarray(potential)
+        if value.shape != self.rhs.shape or not np.all(np.isfinite(value)):
+            raise ValueError('Potential must be finite and match the native basis.')
+        return self.matrix @ value-self.rhs
+
+    def solve(self, *, gauges=None, residual_tolerance=1e-10,
+              nonlinear_method='direct', initial_solution=None):
         result = solve_potential_constraints(self.matrix, self.rhs, self.boundaries,
-            gauges=gauges, residual_tolerance=residual_tolerance)
+            gauges=gauges, residual_tolerance=residual_tolerance,
+            nonlinear_method=nonlinear_method, initial_solution=initial_solution)
         potential, reactions = result.potential, result.reactions
         potentials, charges = result.conductor_potentials, result.conductor_reactions
         normal_flux = 0.0
@@ -93,7 +106,7 @@ class ElectrostaticSystem:
         weights = volume_weights(self.basis, self.geomtype, self.depth)
         balance = float(np.sum(reactions[constrained])+np.sum(weights*self.charge_density)-normal_flux)
         return ElectrostaticSolution(self, potential, reactions, potentials, charges,
-                                     result.scaled_free_residual, balance)
+                                     result.scaled_free_residual, balance, result.nonlinear_report)
 
 
 class ElectrostaticProblem(skFemProblem):
@@ -216,5 +229,8 @@ class ElectrostaticProblem(skFemProblem):
         return ElectrostaticSystem(basis, self.geomtype, self.depth, matrix.tocsr(), readonly(rhs),
             readonly(tensors), readonly(density), material_elements, boundary_data, intorder)
 
-    def solve(self, *, gauges=None, voltages=None, intorder=None, residual_tolerance=1e-10):
-        return self.assemble(voltages=voltages, intorder=intorder).solve(gauges=gauges, residual_tolerance=residual_tolerance)
+    def solve(self, *, gauges=None, voltages=None, intorder=None, residual_tolerance=1e-10,
+              nonlinear_method='direct', initial_solution=None):
+        return self.assemble(voltages=voltages, intorder=intorder).solve(gauges=gauges,
+            residual_tolerance=residual_tolerance, nonlinear_method=nonlinear_method,
+            initial_solution=initial_solution)

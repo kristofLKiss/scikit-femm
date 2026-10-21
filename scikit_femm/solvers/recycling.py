@@ -29,6 +29,7 @@ class RecycledLUSolver:
     factorizations: int = 0
     krylov_iterations: int = 0
     direct_recoveries: int = 0
+    refinement_steps: int = 0
 
     def __post_init__(self):
         if not 0 < self.rtol < 1 or self.max_krylov<1:
@@ -50,7 +51,15 @@ class RecycledLUSolver:
                 raise ValueError('Singular matrix in recycled LU solve.') from error
         self.factorizations+=1
         self._shape,self._dtype=matrix.shape,matrix.dtype
-        return self._factor.solve(rhs)
+        solution=self._factor.solve(rhs)
+        # Sparse LU corrections may be inaccurate on weak rows despite a tiny
+        # normwise error. Classical iterative refinement uses the same factor
+        # and current matrix; it does not relax the row acceptance threshold.
+        for _ in range(4):
+            if scaled_residual(matrix,solution,rhs)<=self.rtol:break
+            solution+=self._factor.solve(rhs-matrix@solution)
+            self.refinement_steps+=1
+        return solution
 
     def __call__(self, matrix, rhs):
         matrix=csc_matrix(matrix)

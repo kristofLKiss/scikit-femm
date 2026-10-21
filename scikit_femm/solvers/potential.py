@@ -17,9 +17,11 @@ class PotentialConstraintResult:
     conductor_reactions: dict
     constrained_dofs: np.ndarray
     scaled_free_residual: float
+    nonlinear_report: dict | None = None
 
 
-def solve_potential_constraints(matrix, rhs, boundaries, *, gauges=None, residual_tolerance=1e-10):
+def solve_potential_constraints(matrix, rhs, boundaries, *, gauges=None, residual_tolerance=1e-10,
+                                nonlinear_method='direct', initial_solution=None):
     """Collapse floating traces and impose their integrated reaction load.
 
     Loads/reactions have caller-owned units (charge for Poisson, current for
@@ -78,8 +80,22 @@ def solve_potential_constraints(matrix, rhs, boundaries, *, gauges=None, residua
             raise ValueError('Pure-Neumann component requires an explicit potential gauge.')
         dof, value = gauge_map[label]
         prescribed[dof] = value
-    linear = solve_linear_system(reduced_matrix, reduced_rhs, prescribed=prescribed,
-                                 residual_tolerance=residual_tolerance)
+    report = None
+    if nonlinear_method == 'direct':
+        linear = solve_linear_system(reduced_matrix, reduced_rhs, prescribed=prescribed,
+                                     residual_tolerance=residual_tolerance)
+    elif nonlinear_method == 'newton':
+        from .nonlinear import solve_affine_newton
+        initial = None
+        if initial_solution is not None:
+            initial_solution = np.asarray(initial_solution)
+            if initial_solution.shape != (n,) or not np.all(np.isfinite(initial_solution)):
+                raise ValueError('Initial potential must be finite and match the native basis.')
+            initial = np.asarray(p.T @ initial_solution)/np.asarray(p.sum(axis=0)).ravel()
+        linear, report = solve_affine_newton(reduced_matrix, reduced_rhs, prescribed=prescribed,
+            initial_solution=initial, residual_tolerance=residual_tolerance)
+    else:
+        raise ValueError('Potential nonlinear_method must be direct or newton.')
     potential = np.asarray(p @ linear.solution)
     reactions = matrix @ potential-rhs
     potentials, electrode_reactions = {}, {}
@@ -99,4 +115,4 @@ def solve_potential_constraints(matrix, rhs, boundaries, *, gauges=None, residua
     for array in (potential, reactions, constrained):
         array.setflags(write=False)
     return PotentialConstraintResult(potential, reactions, potentials, electrode_reactions,
-                                     constrained, linear.scaled_free_residual)
+                                     constrained, linear.scaled_free_residual, report)

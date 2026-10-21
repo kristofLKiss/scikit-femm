@@ -26,7 +26,7 @@ def load_saved_state(directory, step):
         setup.em.skmesh = replace(setup.em.skmesh, doflocs=z['em_p'].copy())
         setup.heat.skmesh = replace(setup.heat.skmesh, doflocs=z['heat_p'].copy())
         t, a = z['temperature'].copy(), z['field'].copy()
-        label_regions(setup, t, CurieMeshControls(**metadata['controls']))
+        label_regions(setup, t, CurieMeshControls(**metadata['controls']),field=a)
         if _fingerprint(setup) != str(z['mesh_sha256']):
             raise ValueError('Saved state mesh fingerprint mismatch.')
         setup.mesh_report = json.loads(str(z['mesh_report']))
@@ -121,7 +121,7 @@ def create_validation_plots(directory, *, result=None):
 
     power = np.array([v['power_w'] for v in rows])
     fig, axes = plt.subplots(1, 2, figsize=(12, 5))
-    axes[0].plot(times, power/1000, '.-', ms=3, label='A, C=20; adaptive_1')
+    axes[0].plot(times, power/1000, '.-', ms=3, label=f'A, C=20; adaptive_1; {p.em_method}')
     axes[0].set(ylabel='Full billet induced power [kW]')
     for key, label in (('center_c', 'axis, z=0'), ('surface_c', 'surface, z=0')):
         axes[1].plot(times, [v[key] for v in rows], label=label)
@@ -249,6 +249,7 @@ def create_validation_plots(directory, *, result=None):
     peak = int(np.argmax(power))
     metrics = dict(end_time_s=float(times[-1]), states=len(rows), completed=bool((directory/'run_summary.json').exists()),
         initial_state=metadata['initial_state'], material_model=p.material_model, property_source=p.property_source,
+        em_method=p.em_method, heat_method=p.heat_method,
         mass_kg=2*p.density_kg_m3*float(np.sum(weights)), induced_energy_j=energy,
         boundary_energy_j=boundary, discrete_storage_j=storage, physical_enthalpy_rise_j=enthalpy,
         discrete_balance_relative=(energy-boundary-storage)/max(energy, 1.),

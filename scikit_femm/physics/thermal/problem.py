@@ -516,6 +516,10 @@ class HeatProblem:
     # Iteration field providers
     # ------------------------------------------------------------------
 
+    def assemble_residual_jacobian(self, vector, *, matrix, **context):
+        from .tangent import assemble_jacobian
+        return assemble_jacobian(self, vector, matrix=matrix, **context)
+
     def compute_T_elem(self, u):
         """Return elementwise temperature from the current FE solution."""
         basis = Basis(self.skmesh, self.elemtype)

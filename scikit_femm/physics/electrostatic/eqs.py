@@ -60,21 +60,43 @@ class EQSSystem:
     time: float
     dispersive: bool = False
 
-    def solve(self, *, previous=None, dt=None, gauges=None, residual_tolerance=1e-10):
+    def jacobian(self, potential=None, *, dt=None):
+        """Exact frozen conduction/displacement operator, complex or BE real."""
+        if self.omega is not None:
+            return (self.conduction_matrix+self.boundary_matrix+1j*self.omega*self.dielectric_matrix).tocsr()
+        if dt is None or not np.isfinite(dt) or dt <= 0:
+            raise ValueError('Transient Jacobian requires positive finite dt.')
+        return (self.conduction_matrix+self.boundary_matrix+self.dielectric_matrix/dt).tocsr()
+
+    def residual(self, potential, *, previous=None, dt=None):
+        value = np.asarray(potential)
+        if value.shape != self.rhs.shape or not np.all(np.isfinite(value)):
+            raise ValueError('Potential must be finite and match the native basis.')
+        matrix = self.jacobian(dt=dt)
+        rhs = self.rhs
+        if self.omega is None:
+            if previous is None or np.shape(previous) != value.shape or not np.all(np.isfinite(previous)):
+                raise ValueError('Transient residual requires a finite previous potential.')
+            rhs = rhs+self.dielectric_matrix @ previous/dt
+        return matrix @ value-rhs
+
+    def solve(self, *, previous=None, dt=None, gauges=None, residual_tolerance=1e-10,
+              nonlinear_method='direct', initial_solution=None):
         if self.omega is not None:
             if previous is not None or dt is not None:
                 raise ValueError('Harmonic solves do not accept time history.')
-            matrix = self.conduction_matrix+self.boundary_matrix+1j*self.omega*self.dielectric_matrix
+            matrix = self.jacobian()
             rhs = self.rhs
         else:
             if (previous is None or dt is None or not np.isfinite(dt) or dt <= 0
                     or np.shape(previous) != (self.basis.N,) or not np.all(np.isfinite(previous))
                     or np.iscomplexobj(previous)):
                 raise ValueError('Backward Euler requires a finite real previous vector and positive dt.')
-            matrix = self.conduction_matrix+self.boundary_matrix+self.dielectric_matrix/dt
+            matrix = self.jacobian(dt=dt)
             rhs = self.rhs+self.dielectric_matrix @ previous/dt
         result = solve_potential_constraints(matrix, rhs, self.boundaries, gauges=gauges,
-                                              residual_tolerance=residual_tolerance)
+            residual_tolerance=residual_tolerance, nonlinear_method=nonlinear_method,
+            initial_solution=initial_solution)
         v = result.potential
         normal_flux = 0.
         for boundary in self.boundaries.values():
@@ -88,7 +110,8 @@ class EQSSystem:
         balance = np.sum(result.reactions[result.constrained_dofs])+np.sum(weights*self.current_density)-normal_flux
         return EQSSolution(self, v, readonly(self.dielectric_matrix @ v), result.reactions,
             result.conductor_potentials, result.conductor_reactions, result.scaled_free_residual,
-            np.asarray(balance).item(), None if previous is None else readonly(previous), dt)
+            np.asarray(balance).item(), None if previous is None else readonly(previous), dt,
+            result.nonlinear_report)
 
 
 @dataclass(frozen=True)
@@ -103,6 +126,7 @@ class EQSSolution:
     current_balance: complex | float
     previous_potential: np.ndarray | None = None
     dt: float | None = None
+    nonlinear_report: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -223,11 +247,14 @@ class EQSProblem(ElectrostaticProblem):
     def solve(self, **kwargs):
         raise ValueError('Choose solve_frequency(omega=...) or solve_transient(times=..., initial_solution=...).')
 
-    def solve_frequency(self, omega, *, voltages=None, gauges=None, intorder=None, residual_tolerance=1e-10):
+    def solve_frequency(self, omega, *, voltages=None, gauges=None, intorder=None, residual_tolerance=1e-10,
+                        nonlinear_method='direct', initial_solution=None):
         return self.assemble(omega=omega, voltages=voltages, intorder=intorder).solve(
-            gauges=gauges, residual_tolerance=residual_tolerance)
+            gauges=gauges, residual_tolerance=residual_tolerance,
+            nonlinear_method=nonlinear_method, initial_solution=initial_solution)
 
-    def solve_transient(self, times, initial_solution, *, gauges=None, intorder=None, residual_tolerance=1e-10):
+    def solve_transient(self, times, initial_solution, *, gauges=None, intorder=None, residual_tolerance=1e-10,
+                        nonlinear_method='direct'):
         times = real_array(times, 'Times')
         if times.ndim != 1 or len(times) < 2 or np.any(np.diff(times) <= 0):
             raise ValueError('Use at least two finite increasing times.')
@@ -247,7 +274,8 @@ class EQSProblem(ElectrostaticProblem):
             if not np.array_equal(first.permittivity, system.permittivity) or not np.array_equal(first.conductivity, system.conductivity):
                 raise ValueError('Transient epsilon/sigma must be time-independent; polarization/parameter evolution needs a separate law.')
             step = system.solve(previous=previous, dt=float(times[k]-times[k-1]),
-                                gauges=gauges, residual_tolerance=residual_tolerance)
+                gauges=gauges, residual_tolerance=residual_tolerance,
+                nonlinear_method=nonlinear_method, initial_solution=previous if nonlinear_method == 'newton' else None)
             steps.append(step)
             previous = step.potential
         return EQSTransientResult(readonly(times), readonly(initial), tuple(steps))

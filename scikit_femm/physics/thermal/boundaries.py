@@ -5,6 +5,12 @@ from skfem import BilinearForm, LinearForm
 from ...core.general import BoundaryModel
 
 STEFAN_BOLTZMANN = 5.670374419e-8
+
+
+@BilinearForm
+def _boundary_chain(u, v, w):
+    return w.metric*w.coefficient*u*v
+
 from .forms import (
     heat_flux_rhs,
     heat_convection_lhs,
@@ -110,7 +116,7 @@ class HeatRadiationModel(BoundaryModel):
     boundary_type = "weak"
     is_nonlinear = True
     iteration_fields = ("T",)
-    time_dependent_parameters = ("h", "emissivity", "Tinf", "Tlin0")
+    time_dependent_parameters = ("emissivity", "Tinf", "Tlin0")
 
     def __init__(
         self,
@@ -153,12 +159,24 @@ class HeatRadiationModel(BoundaryModel):
 
         return eps * self.sigma_sb * (Tlin + Tinf) * (Tlin**2 + Tinf**2)
 
+    def jacobian_correction(self, fbasis, **fields):
+        """D(h(T)*(T-Tinf)) minus the already assembled Picard coefficient."""
+        raw = np.asarray(fbasis.interpolate(fields['u_iter']), dtype=float)
+        t = np.maximum(raw, 1.)
+        ti = _temperature_to_kelvin(fields.get('Tinf', self.Tinf), self.temperature_unit)
+        eps = np.asarray(fields.get('emissivity', self.emissivity))
+        coefficient = np.where(raw > 1., eps*self.sigma_sb*(3*t*t+2*t*ti+ti*ti)*(raw-ti), 0.)
+        metric = (2*np.pi*(fbasis.global_coordinates()[0]+1e-12)
+                  if fields.get('geomtype', 'planar') == 'axi' else fields.get('depth', 1.))
+        return _boundary_chain.assemble(fbasis, coefficient=coefficient, metric=metric)
+
     def assemble(self, fbasis, **fields):
         emissivity = fields.get("emissivity", self.emissivity)
         Tinf = _temperature_to_kelvin(
             fields.get("Tinf", self.Tinf),
             self.temperature_unit,
         )
+        Tinf = np.broadcast_to(Tinf, fbasis.dx.shape)
         Tlin = self._linearization_temperature(fbasis, fields, Tinf)
         h_rad = self._radiation_h(Tlin, Tinf, emissivity)
 
@@ -256,6 +274,16 @@ class HeatConvectionRadiationModel(HeatRadiationModel):
         h_total = w.h + h_rad
         return 2.0 * np.pi * r * h_total * w.Tinf * v
 
+    def jacobian_correction(self, fbasis, **fields):
+        # Preserve this class's existing problem_type routing, raw Kelvin
+        # values, constant sigma and lack of a clamp; do not repair its physics.
+        t = np.asarray(fbasis.interpolate(fields['u_iter']), dtype=float)
+        ti = self.Tinf
+        coefficient = self.emissivity*STEFAN_BOLTZMANN*(3*t*t+2*t*ti+ti*ti)*(t-ti)
+        axisymmetric = str(fields.get('problem_type', None)).lower() in ('axi', 'axisym', 'axisymmetric')
+        metric = 2*np.pi*(fbasis.global_coordinates()[0]+1e-12) if axisymmetric else fields.get('depth', 1.)
+        return _boundary_chain.assemble(fbasis, coefficient=coefficient, metric=metric)
+
     def assemble(self, fbasis, **fields):
         h = self.h
         Tinf = self.Tinf
@@ -263,7 +291,7 @@ class HeatConvectionRadiationModel(HeatRadiationModel):
         if "u_iter" in fields and fields["u_iter"] is not None:
             Tlin = fbasis.interpolate(fields["u_iter"])
         else:
-            Tlin = self.Tlin0
+            Tlin = self.Tlin0 if self.Tlin0 is not None else self.Tinf
 
         common = dict(
             h=h,

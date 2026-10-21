@@ -228,3 +228,18 @@ The article energy normalization/interval discrepancy is documented separately.
 See `team36-full-validation-results.hu.md` for measured results and per-file
 reporting. Sparse Newton/Jacobian implementation remains the next TODO; it has
 not started during this validation.
+
+## WP9 authorization and implementation (2026-10-21)
+
+The owner authorized consistent Jacobian assembly and Newton for every currently
+supported physics, then a fresh 80 s TEAM36 run with Newton. The prior TODO is
+implemented for magnetic scalar/tensor DC/harmonic/BE, heat/radiation, and exact
+affine electrostatic/EQS systems. History laws require their own validated
+tangent/commit contract. Full regression: 516 passing cases; large-mesh frozen
+states at 0, 3 and 62.5 s agree with accepted fields and power.
+
+The owner corrected refinement to a field-derived penetration band, initially
+at the cold outer surface, with an additional delta on its hot side. The old
+temperature monitor remains reproducible. The new run uses 0.2 s through 1 s
+and 0.5 s thereafter, including exact article times. Execution status and
+changed files: `wp9-report.hu.md`. No subsequent work package is started.

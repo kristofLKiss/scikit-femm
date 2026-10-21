@@ -721,6 +721,11 @@ class MagneticProblem(skFemProblem):
         return self.K_nonlinear
 
 ## ---------------------- POST-PROCESSING --------------------------------------------------------------------- ##
+    def assemble_residual_jacobian(self, vector, *, matrix, **context):
+        """Sparse chain rule for the actual element-reduced constitutive law."""
+        from .tangent import assemble_jacobian
+        return assemble_jacobian(self, vector, matrix=matrix, **context)
+
     def compute_Bmag_elem(self, u):
         """
         Compute element-wise magnetic flux density magnitude from the current

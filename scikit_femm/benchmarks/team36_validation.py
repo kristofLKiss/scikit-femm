@@ -34,16 +34,17 @@ def validation_times(end=PAPER_END_S, *, warmup_end=1., warmup_step=.2, step=1.)
     return np.unique(np.round(values, 12))
 
 
-def validation_parameters():
+def validation_parameters(method='anderson'):
     """Same geometry/order/axial sizing as accepted adaptive_1 frozen study."""
     return Team36Parameters(material_model='paper-a', property_source='paper',
         mesh_cell_type='quad', mesh_sizing='graded', core_dr_m=.001,
-        skin_dr_m=.0001, bulk_dz_m=.02, copper_size_m=.004, air_size_m=.02)
+        skin_dr_m=.0001, bulk_dz_m=.02, copper_size_m=.004, air_size_m=.02,
+        em_method=method, heat_method=method if method in ('newton','hybrid') else 'picard')
 
 
-def validation_controls():
+def validation_controls(refinement='temperature'):
     return CurieMeshControls(cold_dr_m=.0002, transition_dr_m=.0001,
-                             hot_dr_m=.001, guard_m=.0003)
+                             hot_dr_m=.001, guard_m=.0003,refinement=refinement)
 
 
 def main(argv=None):
@@ -53,6 +54,8 @@ def main(argv=None):
     parser.add_argument('--warmup-end', type=float, default=1.)
     parser.add_argument('--warmup-step', type=float, default=.2)
     parser.add_argument('--step', type=float, default=1.)
+    parser.add_argument('--method', choices=('anderson','picard','newton','hybrid'), default='anderson')
+    parser.add_argument('--refinement', choices=('temperature','penetration'), default='temperature')
     parser.add_argument('--resume', action='store_true')
     parser.add_argument('--plots-only', action='store_true')
     args = parser.parse_args(argv)
@@ -61,7 +64,7 @@ def main(argv=None):
         return create_validation_plots(args.output)
     times = validation_times(args.end, warmup_end=args.warmup_end,
                              warmup_step=args.warmup_step, step=args.step)
-    p, c = validation_parameters(), validation_controls()
+    p, c = validation_parameters(args.method), validation_controls(args.refinement)
     args.output.mkdir(parents=True, exist_ok=True)
     if not args.resume and (args.output/'checkpoint.npz').exists():
         raise FileExistsError('Use --resume or a new output directory.')
