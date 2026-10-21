@@ -98,3 +98,23 @@ indulási ellenőrzés alapján.
 Nincs törölt vagy áthelyezett fájl. Nincs új függőség és nincs módosítás a
 referencia-repozitóriumokban. A futási eredmények, naplók, cache és teszt-XML
 nem kerülnek Gitbe.
+
+## Végrehajtási frissítés — 0,5 s-os főlépés
+
+A felhasználó az 1 s-os futás leállása után 0,5 s-os főlépést kért.
+Az első 1 s továbbra is 0,2 s-os; az új időrács **164 állapot / 163 intervallum**,
+és minden cikkbeli profilidőpontot pontosan tartalmaz. Az új futás friss
+20 °C-os kezdeti állapotból indult. Eredménykönyvtár:
+`results/team36-a-adaptive1-80s-dt0p5/`; a régi `dt1` kimenet megmarad.
+
+```powershell
+python -u -m scikit_femm.benchmarks.team36_validation --step 0.5 --output results/team36-a-adaptive1-80s-dt0p5
+python -u -m scikit_femm.benchmarks.team36_validation --step 0.5 --resume --output results/team36-a-adaptive1-80s-dt0p5
+```
+
+A 3 s-os megoldás elhúzódása során külön lineáris pontossági hiba derült ki;
+részletek: `linear-recycling-row-check.hu.md`. A szigorúbb lineáris ellenőrzés
+után a 2,5 s-os elfogadott checkpointból folytatott fő futás túljutott a
+3 s-os állapoton, változatlan fizikai/nemlineáris toleranciákkal. A javítás
+előtti naplók megmaradnak, az új naplók `stdout-rowcheck.log` és
+`stderr-rowcheck.log`. A teljes 80 s-os validáció még nincs lezárva.

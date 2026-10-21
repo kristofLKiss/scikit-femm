@@ -185,3 +185,33 @@ limits recorded explicitly. See `wp7-team36.md` and `wp7-report.hu.md`.
 Adaptive remeshing is expressly reserved by the owner for the next work
 package. No remeshing or new interface equations are introduced in WP7.
 No subsequent work package or remote push is authorized by this update.
+
+## Next task TODO — sparse consistent Newton for TEAM36 (2026-10-21)
+
+Owner-requested follow-up after the current full 0--80 s adaptive Model A
+validation is finished. Record the task now; do not begin its implementation
+as part of the running validation.
+
+- Derive and assemble the **sparse consistent Jacobian of the actual discrete
+  residual**, including the constitutive reluctivity derivative and the
+  existing element-field reduction. Preserve the accepted weak form and
+  material laws. Differentiate complex harmonic fields over their real and
+  imaginary components; the absolute-field-dependent law is not holomorphic.
+- Connect the physics-specific tangent through the existing
+  `problem.residual_jacobian` hook. Keep the generic solver free of magnetic
+  branching. The current column-by-column finite-difference Jacobian remains
+  a small-problem oracle, not the large TEAM36 implementation.
+- Complete a practical damped Newton--Raphson path with residual-based line
+  search, reliable linear solves, diagnostics, and Picard/hybrid recovery.
+  Preserve boundary constraints and commit material history only after
+  accepted convergence; history-dependent laws need their own validated
+  tangent/state contract.
+- Validate Jacobian-vector products against directional finite differences;
+  compare Newton, Anderson/Picard and hybrid solutions, Joule power and energy
+  under identical physical data and residual tolerances. Include saturation,
+  the difficult 3 s state, the Curie front and temperature-dependent
+  conductivity. Report assembly count, iterations, time and memory on the
+  actual adaptive Q2 mesh.
+
+Current validation remains the priority. The owner's subsequent instruction
+will start this solver follow-up after the run and its assessment are closed.

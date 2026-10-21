@@ -7,6 +7,8 @@ import numpy as np
 from scipy.sparse import csc_matrix
 from scipy.sparse.linalg import LinearOperator, MatrixRankWarning, gmres, splu
 
+from .nonlinear import scaled_residual
+
 
 class _Refresh(Exception):
     pass
@@ -17,7 +19,8 @@ class RecycledLUSolver:
     """Callable for Solver.linear_solver; works on its Dirichlet-reduced matrix.
 
     Reuse affects only preconditioning. Every solve uses the current matrix,
-    checks its residual, and refactorizes if GMRES stagnates or fails. No SPD
+    checks global and row-scaled residuals, and refactorizes if GMRES stagnates
+    or leaves weak rows unresolved. No SPD
     assumption is made. The instance belongs to one problem/DOF ordering.
     """
 
@@ -78,15 +81,22 @@ class RecycledLUSolver:
             except _Refresh:
                 self.direct_recoveries+=1
                 solution=self._direct(matrix,rhs)
-        scale=np.linalg.norm(matrix.data)*np.linalg.norm(solution)+np.linalg.norm(rhs)
-        error=np.linalg.norm(matrix@solution-rhs)/max(scale,np.finfo(float).tiny)
+        def error_of(value):
+            if not np.all(np.isfinite(value)):
+                return np.inf
+            scale=np.linalg.norm(matrix.data)*np.linalg.norm(value)+np.linalg.norm(rhs)
+            global_error=np.linalg.norm(matrix@value-rhs)/max(scale,np.finfo(float).tiny)
+            # A small global norm can hide inaccurate weakly excited rows,
+            # especially inside a skin-depth problem. Use the same row scale
+            # as the nonlinear acceptance gate, with its floating-point floor.
+            return max(global_error,scaled_residual(matrix,value,rhs))
+        error=error_of(solution)
         if not np.all(np.isfinite(solution)) or error>self.rtol:
             if fresh:
                 raise ValueError(f'Recycled linear residual {error:g} exceeds {self.rtol:g}.')
             self.direct_recoveries+=1
             solution=self._direct(matrix,rhs)
-            error=np.linalg.norm(matrix@solution-rhs)/max(
-                np.linalg.norm(matrix.data)*np.linalg.norm(solution)+np.linalg.norm(rhs),np.finfo(float).tiny)
+            error=error_of(solution)
             if not np.all(np.isfinite(solution)) or error>self.rtol:
                 raise ValueError(f'Direct recovery residual {error:g} exceeds {self.rtol:g}.')
         return solution
