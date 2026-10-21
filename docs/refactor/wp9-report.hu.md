@@ -84,3 +84,79 @@ törlés. Minden alábbi fájl létrehozott vagy módosított; a referencia-tár
 Az ideiglenes vizsgálók, hálók, NPZ/CSV/plot kimenetek a Git által figyelmen
 kívül hagyott `.wp4tmp/` és `results/` alatt maradnak. Csomagtelepítés és
 referencia-tároló módosítása nem történt.
+
+## Végleges kódellenőrzés és nagy hálós mérés
+
+A teljes kör **516/516 sikeres teszt**, 187,62 s, nulla figyelmeztetés/skip/hiba.
+A végső szerializálási/seed-paraméter javítás után a célzott kör
+**145/145 sikeres**, 16,20 s. Az eredeti anyagtábla- és gyengealak-digest
+változatlan referencia maradt. `git diff --check` sikeres.
+
+A korábbi elfogadott hálókon, a mentett mágneses mező 90%-áról indítva:
+
+| Idő [s] | EM DOF | Newton-lépés | Reziduum | Mező relatív L2 hibája | Teljes billet P [W] | Solveridő [s] |
+|---|---:|---:|---:|---:|---:|---:|
+| 0 | 30489 | 4 | 5,44961·10⁻⁷ | 4,00805·10⁻⁸ | 185351,9658 | 11,62 |
+| 3 | 31375 | 4 | 6,76250·10⁻⁷ | 7,30934·10⁻⁸ | 227691,2792 | 11,56 |
+| 62,5 | 44421 | 5 | 1,44490·10⁻⁹ | 6,50034·10⁻⁸ | 64805,3599 | 21,18 |
+
+Mindhárom ritka elem-Jacobit használt, Picard-visszaesés nélkül. A Jacobi
+nemnullák száma 1 553 728 / 1 589 744 / 2 374 880; nincs sűrű globális mátrix.
+A teljesítmény relatív eltérése mindenütt 1,30·10⁻⁷ alatti. A hideg nagy
+hálón a Newton-irányú Jv-próba normabeli hibája 4,4·10⁻⁸. Ezek meleg
+kezdőértékű összehasonlítások; nem a nullamezős indulás időmérései.
+A hideg indulásnál megfigyelt erős csillapítás fennmaradó teljesítménykorlát.
+A nonlinear EM-tolerancia 10⁻⁶, a hőtani 10⁻⁸; az új futás nem lazítja őket.
+
+## Friss 80 s-os futás elindítva
+
+- Forrás-checkpoint: `d3de119`, ág: `work/wp9-sparse-newton`.
+- Indulás: 2026-10-21 14:24:17 helyi idő; Python PID: **5780**.
+- Kimenet: `results/team36-a-newton-penetration-80s-dt0p5/`.
+- EM és hő: `newton`; monitor: `penetration`; kezdeti T: friss 20 °C.
+- 0..1 s között Δt=0,2 s, utána Δt=0,5 s; explicit cikkidők:
+  12,5 / 25 / 49,5 / 62,5 s; végidő 80 s.
+- Indítóparancs: `python -u -m scikit_femm.benchmarks.team36_validation
+  --method newton --refinement penetration --step 0.5
+  --output results/team36-a-newton-penetration-80s-dt0p5`.
+- A sikeres numerikus befejezést automatikusan a teljes plot/export követi.
+  A korábbi Anderson/Picard-futás külön könyvtárban megmarad.
+
+Az induláskor ellenőrzött folyamat aktív, a hibakimenet üres; az induló
+`core` és `penetration` fizikai címkék jelen vannak. A megfigyelt munkahalmaz
+kb. 0,47 GB, ez pillanatnyi érték, nem csúcsmemória. Tízperces ellenőrző
+ébresztés beállítva az aktív Codex-munkamenetre; nem önálló operációsrendszer-
+szolgáltatás. A friss 80 s-os futás eredménye még nem lezárt validáció.
+
+### Nagy hálós indításkor feltárt és javított integrációs hibák
+
+Az első, 5780 PID-ű kísérlet a kezdeti hálókorrekció utáni interfészdiagnosztikánál
+megállt, még az első elfogadott checkpoint előtt. A scikit-fem iteratív
+térfogat-inverziója egy vékony négyszögelem élén nem konvergált. Az interfész
+értékeihez korábban is használt pontos, affin referenciaél-leképezést most már
+a natív facetbázis inicializálása is használja. A fizikai/numerikus gyenge alak,
+kvadratúra és csatolási egyenlet változatlan. A hibás futás kimenete megmarad;
+nem validált eredmény és nem restart-alap.
+
+Az EM-megoldás utáni címkézéskor a vezetőképesség immár az aktuális elemenkénti
+hőmérsékletből származik; nem áll vissza hideg helyőrzőre a veszteségintegrál
+előtt. Ezt külön, meleg hőmérsékletprofilt használó regresszió védi.
+
+További módosított fájlok:
+
+| Fájl | Módosítás, indok | Teszt és korlát |
+|---|---|---|
+| `scikit_femm/mesh/trace.py` | A meglévő pontos egyenesél-referenciaformula közös segédfüggvénybe emelve. | Korábbi interfész- és mortar-tesztek; görbült geometria támogatását nem bővíti. |
+| `scikit_femm/mesh/conforming.py` | A közös élformula használata a natív facetbázis inicializálásakor, térfogati Newton-inverzió helyett. | Vékony, torzított quad; eredeti natív gradiens/normál/kvadratúra megmarad. |
+| `tests/test_interfaces.py` | Regresszió letiltott iteratív inverzióval; komplex értékek és gradiensek vizsgálata nyújtott quadhálón. | Régi interfésztesztekkel együtt végrehajtva. |
+
+A `team36_front.py` kiegészült az aktuális σ(T) megőrzésével; a
+`team36_validation.py` opcionális, ellenőrzött `--cold-seed` kezdőbecsléssel;
+a `test_penetration_mesh.py` ezek és az új CLI-kapcsolók regresszióival.
+A hideg seed kizárólag mágneses kezdőbecslés: minden T DOF-nak friss, homogén
+20 °C-nak és minden fizikai paraméternek egyeznie kell; az új hálón új EM
+megoldás készül. Felfűtött termikus előtörténetet ez nem örökít át.
+
+A célzott interfész/penetráció/remesh kör a javítás után **62 sikeres teszt**,
+38,53 s. A teljes kör újrafuttatása és a javított nagy futás újraindítása
+a következő végrehajtási bejegyzésben szerepel.

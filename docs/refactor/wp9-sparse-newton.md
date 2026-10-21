@@ -131,3 +131,24 @@ new derivative methods and three independently tested standalone-radiation
 execution fixes (missing runtime h, scalar broadcast, absent bootstrap Tlin0).
 Existing weak forms, material evaluation methods and original TEAM36 table
 fingerprints remain protected by the original reference digest.
+
+## Full-size integration corrections
+
+The first penetration run exposed a native volume inverse-map Newton failure
+while initializing a conforming quad facet basis. The trace adapter already
+used an exact affine reference-edge chart for values. Reuse that same chart
+during native facet initialization, including gradients and normals, instead
+of iteratively inverting a known straight edge. Native volume Jacobians,
+quadrature, shared DOFs and FE functions remain unchanged. No interface
+coupling equation or mesh generator is added. A stretched-quad regression
+disables the iterative volume inverse and checks complex values/gradients.
+
+Relabeling after EM must preserve current sigma(T) before losses are evaluated.
+New labels now receive their actual element-temperature conductivity rather
+than a cold placeholder. A targeted hot-gradient regression protects this.
+
+`--cold-seed DIRECTORY` optionally uses an existing t=0 A as an initial guess.
+All physical/discretization parameters must match (solver names may differ),
+and every thermal DOF must equal the uniform initial temperature. Rebuild the
+penetration mesh and solve EM again before accepting power or stepping heat.
+This transfers no heated prehistory and does not freeze an old magnetic field.

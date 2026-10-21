@@ -26,6 +26,26 @@ def _split_mesh(mesh_type=MeshTri, n=4):
     })
 
 
+def test_stretched_quad_interface_uses_exact_edge_chart_before_native_basis(monkeypatch):
+    mesh=MeshQuad.init_tensor([.029,.029000001,.03],[.46,.48,.5])
+    points=mesh.p.copy()
+    points[0]+=.0003*np.sin(np.pi*(points[0]-.029)/.001)*np.sin(np.pi*(points[1]-.46)/.04)
+    mesh=replace(mesh,doflocs=points).with_subdomains({
+        'left':lambda x:x[0]<.0290001,'right':lambda x:x[0]>.0290001})
+    basis=Basis(mesh,ElementQuad2())
+    # Facet construction must work even when the native iterative volume
+    # inverse is unavailable. The actual native gradients/metric remain used.
+    def unavailable(*args,**kwargs):raise RuntimeError('volume inverse unavailable')
+    monkeypatch.setattr(type(basis.mapping),'invF',unavailable)
+    interface=build_conforming_interface(basis,'left','right',metric=InterfaceMetric('axisymmetric'))
+    field=(1+2j)*(basis.doflocs[0]+3*basis.doflocs[1])
+    observed=interface.evaluate(field)
+    assert interface.l2_norm(observed.jump)<1e-12
+    for gradient in observed.gradients:
+        np.testing.assert_allclose(gradient[0],1+2j,rtol=1e-6,atol=1e-6)
+        np.testing.assert_allclose(gradient[1],3+6j,rtol=1e-6,atol=1e-6)
+
+
 @pytest.mark.parametrize("mesh_type,element,degree", [
     (MeshTri, ElementTriP1(), 1), (MeshTri, ElementTriP2(), 2),
     (MeshTri, ElementTriP3(), 3), (MeshTri, ElementTriP4(), 4),

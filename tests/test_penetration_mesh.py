@@ -40,6 +40,36 @@ def test_saturation_expands_cold_penetration_without_temperature_change():
     assert saturated[0]<low[0] and saturated[1]==low[1]==p.radius_m
 
 
+def test_cold_seed_validates_temperature_and_physical_parameters(monkeypatch):
+    from types import SimpleNamespace
+    from scikit_femm.benchmarks.team36_validation import cold_magnetic_seed,validation_parameters
+    from scikit_femm.benchmarks import team36_validation_plots as plots
+    p=validation_parameters('newton');old=replace(p,em_method='anderson',heat_method='picard')
+    t=np.full(3,293.15);a=np.ones(3,dtype=complex)
+    setup=SimpleNamespace(params=old)
+    monkeypatch.setattr(plots,'load_saved_state',lambda *args:(setup,t,a))
+    seeded=cold_magnetic_seed('unused',p)
+    assert seeded[0].params==p and seeded[2] is a
+    t[0]+=1
+    with pytest.raises(ValueError,match='uniform'):cold_magnetic_seed('unused',p)
+    t[:]=293.15;setup.params=replace(p,current_rms_a=100)
+    with pytest.raises(ValueError,match='identical'):cold_magnetic_seed('unused',p)
+
+
+def test_cli_selects_newton_both_physics_and_penetration(monkeypatch,tmp_path):
+    from scikit_femm.benchmarks import team36_validation as validation
+    from scikit_femm.benchmarks import team36_validation_plots as plots
+    seen={}
+    def capture(parameters,**kwargs):seen.update(parameters=parameters,**kwargs)
+    monkeypatch.setattr(validation,'run_adaptive_team36',capture)
+    monkeypatch.setattr(plots,'create_validation_plots',lambda *args,**kwargs:None)
+    validation.main(['--method','newton','--refinement','penetration','--step','.5','--output',str(tmp_path)])
+    assert seen['parameters'].em_method==seen['parameters'].heat_method=='newton'
+    assert seen['controls'].refinement=='penetration'
+    assert set(validation.PAPER_PROFILE_TIMES).issubset(seen['times'])
+    assert np.max(np.diff(seen['times']))==.5
+
+
 def test_penetration_seed_has_cold_surface_in_fine_region():
     p=replace(Team36Parameters(),material_model='paper-a',property_source='paper')
     c=CurieMeshControls(refinement='penetration')
@@ -48,6 +78,22 @@ def test_penetration_seed_has_cold_surface_in_fine_region():
     edge=[v for v in plan.patches if v.bounds[2]==p.radius_m]
     assert all(v.phase=='penetration' and v.dr_m==c.transition_dr_m for v in edge)
     with pytest.raises(ValueError):CurieMeshControls(refinement='unknown')
+
+
+def test_relabel_keeps_current_conductivity_for_postsolve_losses(tmp_path):
+    from scikit_femm.benchmarks.team36_front import label_regions
+    p=replace(Team36Parameters(),material_model='paper-a',property_source='paper',
+        mesh_cell_type='quad',mesh_sizing='graded',core_dr_m=.005,skin_dr_m=.00025,
+        bulk_dz_m=.05,end_dz_m=.0005,copper_size_m=.01,air_size_m=.05,half_turns=2)
+    setup=build_team36(p,output_directory=tmp_path)
+    b=Basis(setup.heat.skmesh,setup.heat.elemtype)
+    t=273.15+650+200*b.doflocs[0]/p.radius_m
+    c=CurieMeshControls(refinement='penetration')
+    label_regions(setup,t,c,field=np.zeros(Basis(setup.em.skmesh,setup.em.elemtype).N,dtype=complex))
+    values=setup.heat.compute_T_elem(t)
+    for name in setup.billet_names:
+        cells=setup.heat.skmesh.subdomains[name]
+        np.testing.assert_allclose(setup.em.materials[name].Sigma,setup.conductivity(values[cells]),rtol=0,atol=0)
 
 
 @pytest.mark.integration

@@ -227,11 +227,13 @@ def label_regions(setup,temperature,controls,*,field=None):
     em_tags={name:cells for name,cells in em.skmesh.subdomains.items() if name not in old}
     em_materials={name:material for name,material in em.materials.items() if name not in old}
     thermal_materials={}
+    cell_temperature=heat.compute_T_elem(temperature)
     for name,cells in groups.items():
         em_tags[name]=setup.em_cells[cells]
         mat=deepcopy(em_template);mat.material_name=name
-        # Sigma is reset from the current T before every EM solve.
-        mat.Sigma=float(setup.conductivity(setup.params.initial_temperature_c+273.15))
+        # Relabeling may also occur after the EM solve. Preserve current
+        # transport coefficients for loss evaluation before the next solve.
+        mat.Sigma=setup.conductivity(cell_temperature[cells])
         em_materials[name]=mat
         thermal=deepcopy(heat_template);thermal.material_name=name;thermal.q=setup.source
         thermal_materials[name]=thermal

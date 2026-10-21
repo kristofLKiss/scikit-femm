@@ -17,7 +17,26 @@ from .interface import (
 from .trace import (
     FieldTraces, FluxBalance, InterfaceQuadrature, TraceDiagnostics,
     _ordered_components, _trace_matrix,
+    _straight_facet_reference,
 )
+
+
+class _StraightFacetMapping:
+    """Use the existing exact edge chart during native facet initialization.
+
+    Only the selected straight facets are bound to this adapter. Volume
+    Jacobians, normals, measures and basis gradients remain native scikit-fem.
+    This avoids a volume-Newton inverse on very thin mapped quad edges.
+    """
+    def __init__(self,mapping,mesh,element,facets):
+        self._mapping=mapping;self._mesh=mesh;self._element=element;self._facets=facets
+
+    def __getattr__(self,name):return getattr(self._mapping,name)
+
+    def invF(self,x,tind=None,**kwargs):
+        if tind is None or np.shape(x)[1]!=len(self._facets):
+            raise InterfaceError('Straight facet inverse requires its bound facets and adjacent cells.')
+        return _straight_facet_reference(self._mesh,self._element,self._facets,tind,x)
 
 
 @dataclass(frozen=True)
@@ -105,7 +124,9 @@ def build_conforming_interface(basis, domain0: str, domain1: str, *,
         intorder = 2 * trace_degree + 1  # products of p-traces and one radial factor
     if isinstance(intorder, bool) or not isinstance(intorder, int) or intorder < 1:
         raise InterfaceError("Interface quadrature intorder must be a positive integer.")
-    native_bases = tuple(InteriorFacetBasis(mesh, elem, mapping=basis.mapping,
+    mapping=(_StraightFacetMapping(basis.mapping,mesh,elem,facets)
+             if mesh.t.shape[0]==4 else basis.mapping)
+    native_bases = tuple(InteriorFacetBasis(mesh, elem, mapping=mapping,
                                            facets=facets, dofs=basis.dofs,
                                            side=side, intorder=intorder)
                          for side in (0, 1))

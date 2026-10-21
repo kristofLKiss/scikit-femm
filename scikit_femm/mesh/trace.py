@@ -69,6 +69,19 @@ def _ordered_components(mesh, facets):
     return tuple(sorted(components, key=lambda component: node_key(int(component.node_ids[0]))))
 
 
+def _straight_facet_reference(mesh,element,facets,cells,points):
+    """Exact reference edge chart from shared straight-edge vertex identity."""
+    nodes=mesh.facets[:,facets]
+    first,second=mesh.p[:,nodes[0]],mesh.p[:,nodes[1]]
+    direction=second-first
+    parameter=np.sum((points-first[:,:,None])*direction[:,:,None],axis=0)/np.sum(direction**2,axis=0)[:,None]
+    corners=mesh.t[:,cells]
+    local0=np.argmax(corners==nodes[0][None,:],axis=0)
+    local1=np.argmax(corners==nodes[1][None,:],axis=0)
+    r0=element.refdom.p[:,local0];r1=element.refdom.p[:,local1]
+    return r0[:,:,None]+(r1-r0)[:,:,None]*parameter[None,:,:]
+
+
 def _trace_matrix(fbasis,*,straight_geometry=False):
     nf, nq = fbasis.dx.shape
     reference=None
@@ -76,18 +89,8 @@ def _trace_matrix(fbasis,*,straight_geometry=False):
         # A straight edge has an exact affine reference chart. Avoid a quad
         # volume inverse-map Newton tolerance leaking tiny interior modes onto
         # a shared edge, especially for highly stretched physical cells.
-        mesh=fbasis.mesh
-        nodes=mesh.facets[:,fbasis.find]
-        first,second=mesh.p[:,nodes[0]],mesh.p[:,nodes[1]]
-        direction=second-first
-        points=np.asarray(fbasis.global_coordinates())
-        parameter=np.sum((points-first[:,:,None])*direction[:,:,None],axis=0)/np.sum(direction**2,axis=0)[:,None]
-        corners=mesh.t[:,fbasis.tind]
-        local0=np.argmax(corners==nodes[0][None,:],axis=0)
-        local1=np.argmax(corners==nodes[1][None,:],axis=0)
-        r0=fbasis.elem.refdom.p[:,local0]
-        r1=fbasis.elem.refdom.p[:,local1]
-        reference=r0[:,:,None]+(r1-r0)[:,:,None]*parameter[None,:,:]
+        reference=_straight_facet_reference(fbasis.mesh,fbasis.elem,fbasis.find,fbasis.tind,
+                                            np.asarray(fbasis.global_coordinates()))
     rows = np.arange(nf * nq)
     all_rows, all_columns, all_values = [], [], []
     for local, entry in enumerate(fbasis.basis):

@@ -5,7 +5,7 @@ The article Fig. 6 ends at 80 s. Figs. 7/9 observe 12.5, 25, 49.5 and
 interpolated states. No constitutive or integration method is changed.
 """
 import argparse
-from dataclasses import asdict
+from dataclasses import asdict,replace
 from datetime import datetime, timezone
 import hashlib
 from pathlib import Path
@@ -47,6 +47,22 @@ def validation_controls(refinement='temperature'):
                              hot_dr_m=.001, guard_m=.0003,refinement=refinement)
 
 
+def cold_magnetic_seed(directory,parameters):
+    """Reuse only an initial EM guess, with independently checked uniform T0.
+
+    Geometry, physical data, tolerances and discretization parameters must
+    match; nonlinear solver selections may differ. The new mesh is rebuilt
+    and EM is solved again before any power is accepted or heat advanced.
+    """
+    from .team36_validation_plots import load_saved_state
+    setup,temperature,field=load_saved_state(directory,0)
+    normalized=replace(setup.params,em_method=parameters.em_method,heat_method=parameters.heat_method)
+    if normalized!=parameters or not np.all(temperature==parameters.initial_temperature_c+273.15):
+        raise ValueError('Cold magnetic seed requires identical parameters and uniform initial temperature.')
+    setup.params=parameters
+    return setup,temperature,field
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=Path('results/team36-a-adaptive1-80s-dt1'))
@@ -56,6 +72,7 @@ def main(argv=None):
     parser.add_argument('--step', type=float, default=1.)
     parser.add_argument('--method', choices=('anderson','picard','newton','hybrid'), default='anderson')
     parser.add_argument('--refinement', choices=('temperature','penetration'), default='temperature')
+    parser.add_argument('--cold-seed',type=Path,help='Optional saved t=0 EM guess; uniform initial T is checked.')
     parser.add_argument('--resume', action='store_true')
     parser.add_argument('--plots-only', action='store_true')
     args = parser.parse_args(argv)
@@ -65,6 +82,7 @@ def main(argv=None):
     times = validation_times(args.end, warmup_end=args.warmup_end,
                              warmup_step=args.warmup_step, step=args.step)
     p, c = validation_parameters(args.method), validation_controls(args.refinement)
+    initial=None if args.cold_seed is None or args.resume else cold_magnetic_seed(args.cold_seed,p)
     args.output.mkdir(parents=True, exist_ok=True)
     if not args.resume and (args.output/'checkpoint.npz').exists():
         raise FileExistsError('Use --resume or a new output directory.')
@@ -74,6 +92,7 @@ def main(argv=None):
         main_step_s=args.step, article_end_s=PAPER_END_S,
         profile_times_s=[t for t in PAPER_PROFILE_TIMES if t <= args.end],
         source='Local TEAM36.md and original figure crops, Figs. 6, 7, 9.',
+        cold_magnetic_seed=None if args.cold_seed is None else str(args.cold_seed),
         article_sha256=hashlib.sha256(article.read_bytes()).hexdigest() if article.exists() else None,
         note='Fresh uniform 20 C initial state; paper A C=20; adaptive_1 spatial targets; no inherited legacy temperature.')
     _write_json(args.output/'validation_plan.json', plan)
@@ -83,7 +102,7 @@ def main(argv=None):
     _write_json(args.output/'validation_status.json', status)
     try:
         result = run_adaptive_team36(p, controls=c, times=times,
-                                    output_directory=args.output, resume=args.resume)
+                                    output_directory=args.output, resume=args.resume,initial_state=initial)
         status.update(stage='plotting', numerical_run_completed=True)
         _write_json(args.output/'validation_status.json', status)
         create_validation_plots(args.output, result=result)
