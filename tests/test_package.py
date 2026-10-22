@@ -152,6 +152,17 @@ def test_material_boundary_and_form_definitions_match_pre_extraction_ast():
     import importlib
     digest = sha256()
     definitions = {}
+
+    def stable_ast_dump(node):
+        """Serialize shared AST structure without minor-version-only fields."""
+        if isinstance(node, ast.AST):
+            fields = ((name, stable_ast_dump(getattr(node, name)))
+                      for name in node._fields if name != 'type_params')
+            return f"{type(node).__name__}({','.join(f'{name}={value}' for name, value in fields)})"
+        if isinstance(node, list):
+            return '[' + ','.join(stable_ast_dump(value) for value in node) + ']'
+        return repr(node)
+
     class NormalizeFieldValue(ast.NodeTransformer):
         def visit_ClassDef(self, node):
             # WP9 adds tangents without replacing the frozen constitutive laws.
@@ -190,8 +201,8 @@ def test_material_boundary_and_form_definitions_match_pre_extraction_ast():
             for node in tree.body:
                 if isinstance(node, (ast.ClassDef, ast.FunctionDef)):
                     if node.name=='_boundary_chain':continue
-                    definitions[physics+'.'+node.name] = ast.dump(NormalizeFieldValue().visit(node), include_attributes=False)
+                    definitions[physics+'.'+node.name] = NormalizeFieldValue().visit(node)
     for name, value in sorted(definitions.items()):
         digest.update(name.encode('utf-8'))
-        digest.update(value.encode('utf-8'))
-    assert digest.hexdigest() == '7e92843dad3f89cd7bbbedc1110bf75b9705fcb674f6483ad51374757272871f'
+        digest.update(stable_ast_dump(value).encode('utf-8'))
+    assert digest.hexdigest() == '86c29ee645539722a7b908460d2831635524124f6262ba3f1696bad4e4702f8e'
