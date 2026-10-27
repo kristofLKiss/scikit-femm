@@ -1,0 +1,31 @@
+name: FEM regression tests
+
+on: [push, pull_request]
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        python: ['3.10', '3.12']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install matching Gmsh and run full suite
+        shell: pwsh
+        run: |
+          ./scripts/setup-gmsh.ps1 -PythonPath (Get-Command python).Source
+          python -m pip install -e ".[test]"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pytest -q -W error
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Provision the declared build backend in an isolated environment.
+          python -m pip wheel --no-deps --wheel-dir dist .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $wheel = (Get-ChildItem -LiteralPath dist -Filter *.whl | Select-Object -First 1).FullName
+          python -m pip install --no-deps --force-reinstall $wheel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/check-installed.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
