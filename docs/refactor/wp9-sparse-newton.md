@@ -2,14 +2,6 @@
 
 ## Authorized scope and preserved equations
 
-Implement scalable Newton tangents for all currently executable physics:
-magnetics (DC, complex harmonic and BE, scalar/tensor materials and circuit
-ports), thermal conduction/capacity and nonlinear radiation, stationary
-electrostatics, harmonic and BE EQS. After validation, start a fresh 80 s
-TEAM36 A/adaptive_1 run with both EM and heat using Newton, the accepted
-0.2 s steps through 1 s and 0.5 s thereafter, and exact article observations.
-The existing completed Picard/Anderson data remain a separate reference run.
-
 The residual is the existing assembled `R(z)=A(z)z-b(z)`. Do not substitute
 different quadrature, field averaging, phasors, axis regularization, material
 laws, extrapolation or interface/circuit measures. No extra coupling terms
@@ -38,18 +30,6 @@ differ from the isotropic curl convention. Complex nonlinear laws are
 differentiated over real and imaginary components; the resulting sparse
 2-by-2 real block operator is not assumed symmetric or positive definite.
 
-Local coefficient derivatives are explicit for shipped laws, including
-piecewise interpolation/clamping, complex hysteretic phase, legacy TEAM36
-table inversion, and article A/B implicit BH inversion. Custom memoryless
-element-local laws may use a documented batched coefficient finite-difference
-fallback. This perturbs local material inputs only, not all global DOFs.
-It is not a global finite-difference Jacobian.
-
-Thermal boundary Jacobians differentiate the actual implemented radiation
-residual, including the 1 K clamp where present and the existing combined
-boundary routing. The TEAM36 composed convection/radiation boundary delegates
-its radiation correction through the same boundary tangent protocol.
-
 ## Integration contract
 
 Physics problems provide `assemble_residual_jacobian` using the current base
@@ -65,15 +45,6 @@ Their supported epsilon/sigma/source data are frozen with respect to V; no
 new nonlinear dielectric or dispersive time law is introduced by this work.
 
 ## Validation and sources
-
-- Jv checks against central directional differences for P1/P2/Q1/Q2, both
-  metrics, complex fields, scalar/tensor magnetic laws, thermal BE, radiation,
-  nonzero Dirichlet data, field/circuit blocks and electric constraints.
-- Analytical/manufactured nonlinear cases and Picard/Newton/hybrid agreement;
-  existing 388 cases and energy/power baselines remain unchanged.
-- Large Q2 frozen TEAM36 cold, 3 s, saturated and Curie cases: compare fields,
-  Joule power, residual, iteration/assembly count, time and sparse storage.
-- Full new 80 s run starts after the implementation and tests are green.
 
 Read-only references: `scikit-fem/skfem/assembly/form/bilinear_form.py` and
 `coo_data.py` (element ordering, public local matrix API); installed scikit-fem
@@ -105,16 +76,6 @@ for the existing effective harmonic law, not a new constitutive formulation
 or an exact nonlinear attenuation solution. Outer/inner labels describe mesh
 zones; the same steel law is applied to core, penetration and hot cells.
 
-Use the existing row equidistribution, native conforming Q2 geometry and
-conservative enthalpy remap. No new mesher is introduced. The initial low-field
-estimate is corrected after an EM solve at the same time, before accepting
-power or advancing heat; at most eight corrections are allowed as an explicit
-failure budget, never as a permission to accept an unstable mesh. Existing
-motion guards retain a geometrically equivalent grid. The old temperature
-monitor remains the default for reproducibility of accepted WP8 outputs.
-The newly requested run explicitly selects penetration mode and is a separate
-spatial experiment; differences from the previous mesh are not solver errors.
-
 ## Linear accuracy and globalization
 
 The line-search scale includes the proposed increment, frozen through the
@@ -125,12 +86,6 @@ Recycled LU now uses up to four classical iterative-refinement corrections
 on a freshly factored matrix if weak rows exceed the existing 1e-12 linear
 threshold. The same factor and current matrix are used; neither physical
 equations nor nonlinear tolerances change. Report refinement counts separately.
-
-The legacy AST fingerprint is retained unchanged. Its comparison projects out
-new derivative methods and three independently tested standalone-radiation
-execution fixes (missing runtime h, scalar broadcast, absent bootstrap Tlin0).
-Existing weak forms, material evaluation methods and original TEAM36 table
-fingerprints remain protected by the original reference digest.
 
 ## Full-size integration corrections
 

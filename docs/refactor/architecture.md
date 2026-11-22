@@ -1,18 +1,5 @@
 # Current architecture after WP6 — 2026-10-20
 
-```text
-materials/base.py -> materials/mesh_policy.py
-core/general.py -> materials/base.py (identity-preserving reexport)
-physics/{magnetic,thermal}/{materials,boundaries,forms,problem}.py
-physics/electrostatic/{materials,boundaries,forms,problem,eqs_materials,eqs_boundaries,eqs}.py
-physics/*/problem.py -> mesh/* + physics-local models/forms
-solvers/{linear,nonlinear,potential,solver}.py -> problem contracts, no physics branch
-post/* -> shared scalar reconstruction + physics snapshots/evaluators
-coupling/{circuits,mortar,transfer}.py -> shared meshes/forms; no example import
-benchmarks/team36.py -> immutable-original benchmark inputs and material helpers
-examples/* -> public package APIs and reusable benchmark/transfer helpers
-```
-
 The canonical Material is `scikit_femm.materials.Material` in materials/base.py.
 MagneticMaterial, HeatMaterial, ElectrostaticMaterial and EQSMaterial subclass it
 and own MeshPolicy. Public physics facades retain constructors; material models,
@@ -118,47 +105,6 @@ the project uses Gmsh 4.14.1 and scikit-fem 11.0.0.
 
 ## Actual dependency graph
 
-```mermaid
-graph TD
-  primitives[geometry.primitives] --> model[geometry.model]
-  model --> cad[mesh.gmsh_geometry]
-  entities[geometry.entities] --> tags[mesh.tags]
-  material[materials.mesh_policy] --> unstructured[mesh.unstructured]
-  material --> transfinite[mesh.transfinite]
-  cad --> mesh[mesh.problem facade]
-  tags --> mesh
-  unstructured --> mesh
-  transfinite --> mesh
-  descriptors[mesh.interface] --> conforming[mesh.conforming]
-  descriptors --> trace[mesh.trace]
-  trace --> conforming
-  trace --> stationary[mesh.nonconforming]
-  descriptors --> stationary
-  skfem[scikit-fem InteriorFacetBasis] --> conforming
-  facetbasis[scikit-fem FacetBasis] --> stationary
-  stationary --> mortar[coupling.mortar]
-  scipy[SciPy sparse blocks and direct solve] --> mortar
-  conforming --> mesh
-  stationary --> mesh
-  core[core.general] --> mesh
-  circuits[coupling.circuits] --> mesh
-  core --> magnetic[physics.magnetic.problem]
-  circuits --> magnetic
-  mesh --> magnetic
-  core --> thermal[physics.thermal.problem]
-  core --> solver[solvers.solver]
-  magnetic --> post[post.magnetic]
-  thermal --> solver
-  magnetic --> solver
-  viz[visualization.plotting] --> examples[examples and TEAM36]
-  mesh --> examples
-  magnetic --> examples
-  thermal --> examples
-  circuits --> examples
-  solver --> examples
-  post --> examples
-```
-
 `mesh.problem` remains a broad compatibility facade. CAD construction, physical
 tagging, unstructured generation/import and transfinite constraints are now
 separate mixins in `mesh/gmsh_geometry.py`, `mesh/tags.py`,
@@ -230,20 +176,6 @@ multi-loop surfaces as structured. Policy incompatibility and mixed-cell
 outputs produce errors instead of silently changing element families.
 
 ## Invariants and acceptance criteria
-
-* Preserve the existing planar and axisymmetric weak forms, metric factors,
-  DC/frequency/time domains, backward Euler, Picard method and circuit blocks.
-* Preserve all TEAM36 benchmark arrays, including the source's 700 °C
-  resistivity value `9.50e-6 Ω·m`; do not infer a corrected value from the plot.
-* WP1 adds opt-in transfinite meshing and local Gmsh size controls; the existing
-  physical formulations and the default unstructured route are retained.
-* The package imports from a normal installed distribution; the Gmsh API/DLL
-  pair initializes and finalizes; examples and tests import package modules.
-* The analytical starter checks and all executable Gmsh-backed integration
-  baselines pass with recorded tolerance and limitations.
-* A full-resolution TEAM36 comparison, conservation audit, memory profiling,
-  exception-safe Gmsh lifecycle, and eight-case matrix remain open where not
-  explicitly captured in `baseline.md`.
 
 ## WP2 conforming interface layer
 
@@ -460,109 +392,7 @@ for FE reconstruction/metrics. EQS materials/boundaries/forms remain owned by
 balance. The generic magnetic/thermal Solver has no EQS-specific branch.
 See `wp4-eqs.md` for equations, interfaces and polarization-state restrictions.
 
-## WP7: structured TEAM36 execution
-
-```text
-examples/.../team36_full_coupled_v3_3.py -> benchmarks.team36_run (CLI)
-benchmarks.team36_model -> geometry + material-owned MeshPolicy + Gmsh
-                       -> magnetic/thermal problems + exact mesh restriction
-benchmarks.team36_run   -> team36_solver -> existing Solver assembly/residual
-                       -> solvers.recycling + solvers.assembly (opt-in caches)
-                       -> post.losses -> parent-cell conservative thermal load
-                       -> thermal Solver backward Euler
-benchmarks.team36_plots -> saved states + post/scalar reconstruction
-                       -> team36_assessment (energy/enthalpy accounting)
-benchmarks.team36_study -> independent mesh/time sensitivity problems
-```
-
-The material base class and MeshPolicy ownership are unchanged. The four billet
-patches contain identical physical steel with different spatial mesh settings.
-Gmsh physical groups identify cells after fragmentation; thermal cells retain
-their exact EM parents. Conforming interfaces share DOFs and require no mortar
-constraints. The fixed mesh supports a moving material transition without
-geometric motion or remeshing.
-
-Public scenario API: `Team36Parameters`, `build_team36`, `requested_times`,
-`run_team36`, `Team36Result`, `create_plots`, `load_result`. Results include
-strict restart metadata, a deterministic mesh fingerprint, accepted states,
-solver/conservation diagnostics and time-aligned radial profiles. No simulation
-runs on import. Optional plotting stays outside the solve dependency path.
-
-`RecycledLUSolver` is a generic callable for the existing linear-solver hook.
-It solves the current matrix using GMRES and a previous LU preconditioner,
-with residual checks and fresh direct recovery. Explicit invalidation is
-required after any mesh/DOF change. `CellCoefficientForm` preintegrates the
-unchanged element integrals for linear scalar cell coefficients. Both caches
-belong to one setup and do not change weak forms or material-state semantics.
-Unsupported assembly shapes fall back to the supplied original form.
-
-`team36_solver` accelerates only this memoryless scenario's Picard map with
-Anderson mixing and preserves the original nonlinear residual gate, with
-Picard recovery. No physics-dependent branch was added to generic Solver.
-The batched magnetic law is checked against the preserved scalar oracle.
-See `wp7-team36.md` for conventions, limitations and measured validation.
-
-## WP7 follow-up: graded interfaces and problem-owned article laws
-
-`GradedMeshPolicy` extends the existing material-owned policy contract with
-positive `growth_rate`. Resolved policies without it retain the accepted legacy
-path. The mesh layer first resolves transfinite counts, then builds exact
-material-interior Restrict fields and bounded exterior Distance/MathEval
-influences. Interior structured interfaces do not seed exterior refinement.
-Mean edge spacing and actual material far sizes are used in SI; the inherited
-10 mm minimum-size alias is disabled only in the new path. Native triangle or
-homogeneous quad generation is explicit (`create_skfem_mesh(cell_type=...)`).
-The quad path uses Gmsh 8/3, validates actual imported types, and selects native
-Q1/Q2 elements. No mixed-basis coercion or additional coupling equation exists.
-
-The conforming scalar quad trace uses an exact straight-edge reference chart,
-avoiding volume Newton-inverse tolerance in the value trace. The common global
-DOFs, volume assembly, native gradients and interface orientation are preserved.
-`mesh/quality.py` reports geometry and neighbor metrics separately from physics.
-
-`benchmarks/team36_model.py` owns the article A/B magnetic, thermal and sigma
-laws; generic physics modules gained no TEAM36-specific class. Approximate
-graph samples/provenance live in `team36_paper_data.py`. Parameters separately
-select magnetic law, transport data, size policy and element family. Runtime
-orchestration uses the selected conductivity and enthalpy primitive, with
-selectors checked on restart. Legacy metadata normalizes to legacy defaults.
-The example selects new article/quad defaults; the package API preserves the
-accepted baseline defaults. Reproducible independent mesh/material/frozen-T
-studies live in `team36_review.py`. The frozen state uses the requested saved
-T; a neighboring saved A initializes only the iterative solve.
-
-Both article alternatives, the new mesh, source conservation, old constructors
-and existing physical baselines pass the 345-case suite. Full-resolution new
-coupling was executed through 0.2 s, with frozen controls at 0/19/62.5 s; a new
-70 s article-data history has not been simulated. Design, source links and all
-per-file results are in `wp7-mesh-material-review.md` and
-`wp7-mesh-material-report.hu.md`. Adaptive remeshing remains out of scope.
-
 ## WP8: thermal-front-following mesh (separately authorized)
-
-The preceding WP7 restriction is historical. The owner now authorizes adaptive
-Curie-front meshing. Reuse the material-owned Gmsh policies and accepted native
-quad formulations; no moving material or ALE equation is introduced.
-
-```text
-team36_run CLI --adaptive
-  -> team36_adaptive: accepted-step lifecycle / variable-mesh checkpoint
-     -> team36_front: local row monitor / physical region labels / complex seed
-        -> team36_model: Gmsh logical seed / unchanged physics constructors
-     -> mesh.remap: nonlinear enthalpy Galerkin projection
-        -> mesh.layered: exact layered charts / convex polygon overlay
-        -> mesh.sampling: geometric containment / native quad values
-     -> existing Solver / RecycledLUSolver / Joule parent-cell transfer
-team36_adaptive_study: unsmoothed diagnostics / frozen refinement / plots
-```
-
-Public scenario APIs are `CurieMeshControls`, `CurieMeshPlan`, `plan_mesh`,
-`run_adaptive_team36` and `AdaptiveTeam36Result`. `plan_envelope` is retained as
-an explicitly conservative comparison. `BilletPatch` and the additive
-`build_team36(..., billet_patches=...)` parameter describe complete rectangular
-seed partitions. Default fixed-mesh constructors and outputs remain unchanged.
-`Team36Setup.billet_names` identifies actual active groups instead of assuming
-four fixed names. Phase labels are FE metadata; constitutive laws do not switch.
 
 The monitor equidistributes radial rows, with shared connectivity and positive
 quad widths, while preserving all air-facing boundary nodes. The native FE mesh
@@ -578,16 +408,7 @@ accepted state. Reset linear solver caches on mesh change and recompute EM.
 Atomic checkpoints contain the complete active mesh, fields and restart ledger;
 variable nodal histories are not represented as a fixed rectangular array.
 
-Validation and limits, including a frozen legacy-T continuation rather than a
-new article-data prehistory, are in `wp8-curie-remeshing.md` / `wp8-report.hu.md`.
-
 ## Complete article-time validation and weak-row linear checks
-
-`benchmarks.team36_validation` is the reproducible full-run entry point. Its
-explicit two-stage schedule includes article observation times as solve steps;
-its selected parameters reproduce the accepted adaptive_1 spatial controls.
-It delegates to the existing adaptive runner, records the plan/status, and
-calls `team36_validation_plots` after successful numerical completion.
 
 The plotting module restores saved native mesh coordinates and connectivity,
 checks the fingerprint and DOF ordering, and evaluates the saved fields without
@@ -612,14 +433,6 @@ the small numerical oracle, Picard recovery and strict row residual acceptance.
 Electric systems use exact affine residual/Jacobian operators with existing
 conductor/gauge constraints. The material-owned MeshPolicy API is unchanged.
 
-TEAM36 selects EM and heat Newton independently. Optional penetration refinement
-derives local secant skin depth from actual harmonic B and transport laws.
-The fine band extends 2 delta into the cold side and an extra delta into the
-hot side; a cold surface starts fine. Existing row mapping, Gmsh policies and
-enthalpy remapping retain geometry/transfer responsibilities. Temperature-based
-refinement remains reproducible. Design: `wp9-sparse-newton.md`; per-file
-validation and limits: `wp9-report.hu.md`.
-
 
 The conforming observer reuses its existing exact straight-edge reference chart
 also for native facet initialization, avoiding volume-inverse iteration on
@@ -637,13 +450,3 @@ gate and eight-correction failure budget remain unchanged.
 
 
 ## WP9 field-independent penetration envelope
-
-The newly selected penetration-envelope monitor uses the analytic paper A/B
-skin-depth bound from mu>=mu0 and the existing minimum conductivity, fixed
-per frequency. Its allocated 3-delta band contains a required 2-delta band.
-Actual fine-cell coverage controls retention; a wider padding-derived density
-budget permits later coarsening. No same-time EM/mesh fixed point is executed
-in this mode: plan once after heat, transfer, then solve the next EM state.
-Existing material-owned policies, row meshing, remapping and physics are
-unchanged. Temperature/local-penetration modes remain reproducible. Design
-and per-file evidence: penetration-envelope.md / penetration-envelope-report.hu.md.

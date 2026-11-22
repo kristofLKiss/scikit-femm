@@ -21,6 +21,7 @@ dependencies = [
 [project.optional-dependencies]
 test = ["pytest>=8,<9"]
 dxf = ["ezdxf>=1.1,<2"]
+publication = ["psutil>=5.9,<8", "PyMuPDF>=1.24,<2", "threadpoolctl>=3,<4"]
 
 [tool.setuptools]
 

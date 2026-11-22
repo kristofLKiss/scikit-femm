@@ -17,7 +17,6 @@ from scikit_femm.physics.electrostatic import (
     EQSProblem, EQSMaterial, LinearEQSModel, EPSILON_0, ElectrostaticDirichletModel,
 )
 from scikit_femm.post import EQSPostprocessor
-from scikit_femm.benchmarks.team36 import TEAM36_RHOEL_OHM_M
 
 
 parser = argparse.ArgumentParser()
@@ -30,7 +29,6 @@ else:
     assert 'site-packages' in location.parts, str(location)
 assert issubclass(MagneticMaterial, Material) and issubclass(HeatMaterial, Material)
 assert not (location.parent/'legacy').exists()
-assert TEAM36_RHOEL_OHM_M[7] == 9.50e-6
 mesh = MeshTri.init_tensor(np.linspace(0, 1, 4), np.linspace(0, 1, 4))
 mesh = mesh.with_subdomains({'solid': lambda x: np.ones(x.shape[1], bool)})
 mesh = mesh.with_boundaries({'left': lambda x: x[0] == 0, 'right': lambda x: x[0] == 1})

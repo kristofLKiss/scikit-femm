@@ -4,10 +4,10 @@ from typing import Any, Optional
 import numpy as np
 from skfem import (
     Basis,
-    FacetBasis,
     BilinearForm,
     LinearForm,
 )
+from ...mesh.conforming import straight_facet_basis as FacetBasis
 from ...core.general import AnalysisDomain, FemmFields
 from .materials import HeatMaterial
 from .forms import (

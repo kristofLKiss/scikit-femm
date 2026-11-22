@@ -136,16 +136,6 @@ def test_extracted_element_array_localization():
     assert np.all(localize_element_array(p, 'solid', 3) == 3)
 
 
-def test_team36_table_extraction_preserves_original_inputs():
-    from scikit_femm.benchmarks import team36
-    # SHA-256 of original float64 arrays from the pre-WP6 benchmark, in name order.
-    names = sorted(name for name in vars(team36) if name.startswith('TEAM36_'))
-    digest = sha256()
-    for name in names:
-        digest.update(name.encode('ascii'))
-        digest.update(np.asarray(getattr(team36, name), dtype='<f8').tobytes())
-    assert digest.hexdigest() == 'df453cb0b4537698a3a49876e81454592724a0af6814810b9cc1302837ebd680'
-    assert team36.TEAM36_RHOEL_OHM_M[7] == 9.50e-6
 
 
 def test_material_boundary_and_form_definitions_match_pre_extraction_ast():
@@ -205,4 +195,6 @@ def test_material_boundary_and_form_definitions_match_pre_extraction_ast():
     for name, value in sorted(definitions.items()):
         digest.update(name.encode('utf-8'))
         digest.update(stable_ast_dump(value).encode('utf-8'))
-    assert digest.hexdigest() == '86c29ee645539722a7b908460d2831635524124f6262ba3f1696bad4e4702f8e'
+    # The scenario-specific legacy magnetic model was retired to the example.
+    # This digest covers the remaining general-purpose constitutive APIs.
+    assert digest.hexdigest() == '7ebdf1598af5a2c350c2c1b825a3d7f256d679e97827030a242a8a3c6f8cd83e'

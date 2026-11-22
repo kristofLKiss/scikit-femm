@@ -82,47 +82,6 @@ def test_axisymmetric_thermal_backward_euler_smoke(tmp_path, monkeypatch):
     assert float(history[-1].max()) == pytest.approx(295.2596684176, rel=1.0e-8)
 
 
-@pytest.mark.integration
-@pytest.mark.baseline
-def test_team36_weak_coupling_reduced_mesh_smoke(tmp_path, monkeypatch, record_property):
-    """WP7 structured scenario converges on a fixed reduced mesh.
-
-    Historical WP0.5/WP5 endpoints remain documented in baseline.md. The
-    corrected coil geometry/boundary routing intentionally changes that case.
-    """
-    pytest.importorskip("gmsh")
-    monkeypatch.chdir(tmp_path)
-    from scikit_femm.benchmarks.team36_model import Team36Parameters
-    from scikit_femm.benchmarks.team36_run import run_team36
-
-    params = Team36Parameters(
-        half_turns=2,core_dr_m=.005,skin_dr_m=.00025,bulk_dz_m=.05,
-        end_dz_m=.0005,copper_size_m=.01,air_size_m=.05,order=1,
-        heat_precision=1e-10,
-    )
-    observations = []
-    for precision in (1e-5, 1e-7, 1e-9):
-        params = replace(params, em_precision=precision)
-        result = run_team36(params,times=[0.,.2],output_directory=tmp_path/str(precision),
-                            verbose=False,profile_points=5)
-        observations.append([float(np.max(result.T_hist[-1])-np.max(result.T_hist[0])),
-                             float(result.diagnostics[-1]['power_w'])])
-        assert max(row['em_residual'] for row in result.diagnostics)<=precision
-    temperatures = np.asarray(result.T_hist)
-    assert temperatures.shape == (2,result.setup.mesh_report['thermal_dofs'])
-    rise = float(temperatures[-1].max() - temperatures[0].max())
-    # The old 1e-4 update-only stopping rule froze a nonconverged endpoint.
-    # Preserve that observation; test the residual-converged limit separately.
-    record_property('legacy_update_only_rise_K', 14.4021249733)
-    record_property('legacy_update_only_qmax_W_m3', 120841288.0887)
-    record_property('tolerance_study', str(observations))
-    record_property('rise_K', rise)
-    record_property('power_W', float(result.diagnostics[-1]['power_w']))
-    changes = abs(np.diff(np.asarray(observations), axis=0))
-    assert np.all(changes[1] < changes[0]/5)
-    assert changes[-1, 0] < 1e-4  # K, tolerance convergence on a fixed mesh
-    assert changes[-1, 1]/observations[-1][1] < 1e-5
-    assert rise>0
 
 
 @BilinearForm

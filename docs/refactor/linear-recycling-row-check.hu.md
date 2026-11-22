@@ -2,11 +2,6 @@
 
 ## Feltárt hiba
 
-A teljes TEAM36 A validáció 1 s-os főlépésekkel a 3 s-os állapotnál leállt:
-Anderson után a 300 Picard-iteráció végén a nemlineáris reziduum 1,525e-6
-maradt az 1e-6 határ mellett. A felhasználó ezután 0,5 s-os főlépést kért.
-Ez a futás 2,5 s-ig eljutott, majd a 3 s-os megoldás szintén elhúzódott.
-
 A `RecycledLUSolver` ellenőrzése csak globális normát vizsgált. Egy nagy
 komponens mellett a GMRES elhanyagolhatott egy gyengén gerjesztett sort,
 miközben a globális ellenőrzés elfogadta a megoldást. Reprodukáló kétegyenletes
@@ -41,10 +36,6 @@ hálóhoz: az eddigi mesh/DOF invalidálási szabály megmarad.
   állapot konvergált, és a futás túlhaladt rajta. A fő futás a saját, újra
   megoldott állapotait használja, nem a diagnosztikai megoldást injektálja.
 
-- A teljes regressziós kör: **388 sikeres / 187,43 s**, nulla figyelmeztetés,
-  hiba vagy kihagyás, `-W error -o junit_family=xunit1` mellett; jelentés:
-  `.wp4tmp/team36-rowcheck-full.xml`.
-
 A teljes 80 s-os fizikai validáció a háttérben tovább fut; a solver javításának rövid
 bizonyítéka nem helyettesíti a teljes mérleg- és referenciaértékelést.
 
@@ -55,11 +46,4 @@ bizonyítéka nem helyettesíti a teljes mérleg- és referenciaértékelést.
 | `scikit_femm/solvers/recycling.py` | Globális + soronkénti lineáris reziduumellenőrzés, friss LU-val történő visszaállással és annak újraellenőrzésével. | Valós/komplex regressziók, meglévő recycling/Anderson tesztek, valódi folytatás a korábban nehéz állapoton túl. Több faktorizáció lehetséges. |
 | `tests/test_recycling.py` | Két új, kétegyenletes valós/komplex regresszió az elfedett gyenge sorra. | A régi kódon mindkettő elbukott, javítva sikeres. Nem helyettesíti a nagy háló tesztjét. |
 | `docs/refactor/linear-recycling-row-check.hu.md` | Ez a hiba-, teszt- és változásjelentés. | Futási és diagnosztikai naplókból; a hosszú futás külön eredmény. |
-| `docs/refactor/team36-full-validation.hu.md` | Az új 0,5 s-os futás, külön eredményút, újraindítás és lineáris javítás dokumentálása. | A kért időrács ténylegesen ellenőrizve: 164 állapot / 163 intervallum. |
 | `docs/refactor/roadmap.md` | Felhasználói TODO: konzisztens ritka Jacobi-mátrix és használható nagy hálós Newton–Raphson, a mostani futás lezárása utáni feladatként. | Dokumentációs módosítás; Newton-fejlesztés nem kezdődött. |
-
-A régi futás és az induláskori naplók megmaradnak. Az új naplók
-`results/team36-a-adaptive1-80s-dt0p5/stdout-rowcheck.log` és
-`stderr-rowcheck.log`; az aktuális PID a `launcher.json` fájlban van.
-Nincs új függőség, áthelyezés vagy törlés. A referencia-repozitóriumok
-érintetlenek, az eredmények és a diagnosztikai ideiglenes fájlok Gitből kizártak.

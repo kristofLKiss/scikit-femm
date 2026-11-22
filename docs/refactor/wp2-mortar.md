@@ -191,7 +191,3 @@ not claim their end-to-end execution across a mortar interface. Nonzero
 axisymmetric magnetic traction and near-axis mortar transmission need dedicated
 physical reference tests before use. Full-system dense conditioning is limited
 by `max_dense_dofs`; trace-sized dense diagnostics are explicitly opt-in.
-
-No physical formulation, MeshPolicy, TEAM36 material/input data or prior test
-reference was changed. No FEMM source was copied; no reference repository was
-modified. No reusable mesh fixture or new runtime dependency was introduced.
