@@ -2,38 +2,12 @@
 
 ## Eredmény és hatókör
 
-Az engedélyezett sorrendben készült el a solver javítása/bővítése, a frekvenciás
-és időfüggő EQS, majd a szerkezeti tisztítás és a csomagolás. WP7 nem indult.
-A FEMM, Gmsh és scikit-fem referenciatárak csak olvasva voltak.
-
 A teljes tesztsor **285 sikeres teszt, 0 hiba/kihagyás/figyelmeztetés**, a
 figyelmeztetések hibává emelésével. A wheel külön telepítésből is működik,
 szabad maradéka 2,6563e-17. A forráscsomag és a wheel archívuma ellenőrzött.
 A CI-mátrix elkészült; távoli GitHub Actions-eredményt ez a helyi mérés nem állít.
 
-Az eredeti TEAM36 energia **2,48e7 J**, anyagtáblái változatlanok. A korábbi
-14,4021249733 K hőmérséklet-emelkedés nem konvergált iterációt rögzített. A WP5
-toleranciavizsgálata mindkét fizika szigorításával 14,4536888779 K határértéket
-adott ugyanazon csökkentett hálón; a régi mérés megmaradt a dokumentációban.
-Ez nem a teljes TEAM36 benchmark WP7 szerinti lefuttatása.
-
 ## Helyi ellenőrzések és korlátok
-
-* Teljes suite: `python -m pytest -q -W error`, JUnit a Gitből kizárt .wp4tmp-ben.
-* Natív Gmsh 4.14.1 API/DLL inicializálás és lezárás sikeres; meshio 5.3.5.
-* Wheel build és külön könyvtárból telepített API/valódi EQS solve sikeres.
-* 55 fizikai anyag/perem/gyengealak definíció eredeti AST-jével egyezik.
-* Minden TEAM36 adattömb elemenként és SHA-256 szerint változatlan.
-* Numerikus Newton kis feladatokra alkalmas; nagy rendszerekhez ritka analitikus
-  tangent/preconditioner szükséges. History-anyagra nincs megalapozatlan Newton.
-* Diszperzív időfüggő polarizáció, nemlineáris elektromos anyagtörvény és teljes
-  TEAM36 átírás nincs bevezetve. Valódi ezdxf parser nem futott; az adapter és a
-  hiányzó függőség tesztelve van.
-* Az ismert korábbi anizotrop Aphi/általános áramköri mértékkonvenció és a
-  termikus konvekció/sugárzás routing változatlan maradt. Utóbbinál a történeti
-  subclass `problem_type` alapján választ, a HeatProblem pedig `geomtype`-ot ad;
-  axi esetben ezért külön fizikai felülvizsgálat szükséges. Ennek megváltoztatása
-  módosítaná a megőrzendő TEAM36 baseline-t, ezért nem történt csendes korrekció.
 
 ## Minden létrehozott, módosított és törölt fájl
 
@@ -45,7 +19,6 @@ a forrásuk a mellettük jelölt korábbi problem/példa modulból lett eltávol
 |---|---|---|---|---|
 | `.github/workflows/tests.yml` | Új / kiemelt | Új Windows CI Python 3.10/3.12 mátrixszal: azonos verziójú Gmsh, teljes teszt, wheel build és telepítésellenőrzés. | Reprodukálható csomagellenőrzés. | Helyi megfelelő parancsok sikeresek; távoli Actions-futás még nem ellenőrzött. |
 | `.gitignore` | Módosított | WP ideiglenes könyvtárak, virtuális környezet, dist és coverage kizárása. | Függőségek/cache ne kerüljenek Gitbe. | Git- és wheel-tartalomaudit; tiltott fájl nincs a publikálandó fában. |
-| `MANIFEST.in` | Új / kiemelt | Forráscsomagba kerülnek a dokumentumok, tesztek, példák, szkriptek és a változatlan TEAM36 PDF; generált állományok kizárva. | Teljes, telepíthető forráscsomag. | Wheel/source build és archívumaudit; cache nincs bennük. |
 | `README.md` | Módosított | EQS-, solver-, Material/MeshPolicy-, telepítési és migrációs használat frissítése. | Az aktuális API elérhető legyen. | Példák és telepített wheel futtatva; opcionális DXF parser nincs telepítve. |
 | `docs/refactor/architecture.md` | Módosított | Az aktuális architektúra, egyenletek, mérési eredmények, migráció, döntések és fájlonkénti nyilvántartás rögzítése; korábbi megfigyelések történetként megőrizve. | Az elkészült WP5 → WP4 → WP6 követhető és felülvizsgálható legyen. | A futási napló és Git-diff alapján ellenőrzött; csak ténylegesen lefuttatott teszt szerepel sikeresként. |
 | `docs/refactor/audit.md` | Módosított | Az aktuális architektúra, egyenletek, mérési eredmények, migráció, döntések és fájlonkénti nyilvántartás rögzítése; korábbi megfigyelések történetként megőrizve. | Az elkészült WP5 → WP4 → WP6 követhető és felülvizsgálható legyen. | A futási napló és Git-diff alapján ellenőrzött; csak ténylegesen lefuttatott teszt szerepel sikeresként. |
@@ -58,15 +31,12 @@ a forrásuk a mellettük jelölt korábbi problem/példa modulból lett eltávol
 | `docs/refactor/wp6-packaging.md` | Új / kiemelt | Az aktuális architektúra, egyenletek, mérési eredmények, migráció, döntések és fájlonkénti nyilvántartás rögzítése; korábbi megfigyelések történetként megőrizve. | Az elkészült WP5 → WP4 → WP6 követhető és felülvizsgálható legyen. | A futási napló és Git-diff alapján ellenőrzött; csak ténylegesen lefuttatott teszt szerepel sikeresként. |
 | `docs/refactor/wp6-source-inventory.md` | Új / kiemelt | Az aktuális architektúra, egyenletek, mérési eredmények, migráció, döntések és fájlonkénti nyilvántartás rögzítése; korábbi megfigyelések történetként megőrizve. | Az elkészült WP5 → WP4 → WP6 követhető és felülvizsgálható legyen. | A futási napló és Git-diff alapján ellenőrzött; csak ténylegesen lefuttatott teszt szerepel sikeresként. |
 | `examples/electrostatic/eqs_rc.py` | Új / kiemelt | Új SI egységű leaky-capacitor frekvenciás és BE kis példa, GUI/fájlkimenet nélkül. | Futtatható használati minta. | CLI és importálható példa teszt sikeres; 2 s után 3,76889482873 V. |
-| `examples/magnetics/TEAM/TEAM36/team36_full_coupled_v3_3.py` | Módosított | Adatok és átviteli segédek helyett csomagimportok; felesleges korábbi boundary-monkeypatch törlése. A geometria, hőforrás, teljesítménykorrekció és időhurok megmaradt. | A példa a forgatókönyvre szűküljön. | Három toleranciás csökkentett TEAM36 teszt és a WP5-ben rögzített konvergált referencia sikeres; teljes WP7 benchmark nem futott. |
 | `examples/magnetics/legacy_notes.py` | Törölt | Elavult alternatív másolat vagy kizárólag kommenteket tartalmazó jegyzet törlése. | A validált thermal/visualization/geometry modulok mellől duplikált legacy ne maradjon. | Nincs támogatott repository-fogyasztó; explicit kivezetési döntés dokumentált. Korábbi megvalósítás Gitből visszanyerhető; külső régi import migrálandó. |
 | `pyproject.toml` | Módosított | Opcionális dxf dependency extra felvétele, a meglévő függőségkorlátok megtartása. | A DXF import választható függősége legyen deklarálva. | Wheel/source build; hiányzó dependency és DXF adapter tesztelve; valódi ezdxf parser nem futott. |
 | `scikit_femm/benchmarks/__init__.py` | Új / kiemelt | Új/kiemelt publikus API explicit exportja; importok és szükség esetén lusta coupling betöltés rendezése. | Stabil konstruktorok, véletlen belső exportok és körkörös importok nélkül. | Teljes import/API és regressziós teszt sikeres; a ki nem hirdetett régi problem-modul exportok migrálandók. |
-| `scikit_femm/benchmarks/team36.py` | Új / kiemelt | Eredeti anyagtáblák, hőmérsékletfüggő vezetőképesség és skin-depth segédek kiemelése változatlan adatokkal. | A referenciaadat ne a futtatópéldában legyen. | Minden tömb eredeti Git-verzióval egyezik; SHA-256 és TEAM36 integráció sikeres. A 700 °C adat 9,50e-6 ohm m maradt. |
 | `scikit_femm/core/__init__.py` | Módosított | Új/kiemelt publikus API explicit exportja; importok és szükség esetén lusta coupling betöltés rendezése. | Stabil konstruktorok, véletlen belső exportok és körkörös importok nélkül. | Teljes import/API és regressziós teszt sikeres; a ki nem hirdetett régi problem-modul exportok migrálandók. |
 | `scikit_femm/core/general.py` | Módosított | Material/AutoMeshOption helyett azonos osztályok reexportja; elavult kommentkód és importok törlése. | Ne maradjon két főosztály vagy implementáció. | Típusazonosság és teljes regresszió sikeres; core.Material import megmarad. |
 | `scikit_femm/coupling/__init__.py` | Módosított | Új/kiemelt publikus API explicit exportja; importok és szükség esetén lusta coupling betöltés rendezése. | Stabil konstruktorok, véletlen belső exportok és körkörös importok nélkül. | Teljes import/API és regressziós teszt sikeres; a ki nem hirdetett régi problem-modul exportok migrálandók. |
-| `scikit_femm/coupling/transfer.py` | Új / kiemelt | TEAM36-ból változatlanul kiemelt nodális/P0 térfogatmintavételezés, kiválasztás, lokalizálás és elemmértékek. | Újrahasználat példaimport nélkül. | Átviteli és TEAM36 tesztek sikeresek. Az opcionális nearest fallback önmagában nem konzervatív; explicit benchmark teljesítménykorrekció megmaradt. |
 | `scikit_femm/geometry/model.py` | Módosított | Azonos, felülírt append_node másolat törlése; opcionális ezdxf lusta importja és érthető hiányhiba. | Duplikáció és rejtett NameError megszüntetése. | Csomópont-azonosság, geometria regressziók, DXF adapter/hiányzó dependency teszt sikeres; valódi parser nem futott. |
 | `scikit_femm/legacy/heat_alternative.py` | Törölt | Elavult alternatív másolat vagy kizárólag kommenteket tartalmazó jegyzet törlése. | A validált thermal/visualization/geometry modulok mellől duplikált legacy ne maradjon. | Nincs támogatott repository-fogyasztó; explicit kivezetési döntés dokumentált. Korábbi megvalósítás Gitből visszanyerhető; külső régi import migrálandó. |
 | `scikit_femm/legacy/visu_alternative.py` | Törölt | Elavult alternatív másolat vagy kizárólag kommenteket tartalmazó jegyzet törlése. | A validált thermal/visualization/geometry modulok mellől duplikált legacy ne maradjon. | Nincs támogatott repository-fogyasztó; explicit kivezetési döntés dokumentált. Korábbi megvalósítás Gitből visszanyerhető; külső régi import migrálandó. |
@@ -81,14 +51,8 @@ a forrásuk a mellettük jelölt korábbi problem/példa modulból lett eltávol
 | `scikit_femm/physics/electrostatic/eqs_materials.py` | Új / kiemelt | Új EQSMaterial, passzív reciprok epsilon/sigma tenzorok, állandó és Debye frekvenciamodell. | Anyag- és MeshPolicy-tulajdonlás, világos fázorkonvenció. | Passzivitás, anizotrópia, diszperzió és hibás bemenet tesztek sikeresek; nemlineáris/history elektromos törvény nincs bevezetve. |
 | `scikit_femm/physics/electrostatic/problem.py` | Módosított | A már létező statikus vezető/gauge megoldás delegálása a közös potenciál-infrastruktúrának. | Azonos, validált kényszerkezelés statikus és EQS esetre. | Mind az 55 eredeti statikus elektrosztatikai teszt sikeres; a Poisson gyenge alak nem változott. |
 | `scikit_femm/physics/magnetic/__init__.py` | Módosított | Új/kiemelt publikus API explicit exportja; importok és szükség esetén lusta coupling betöltés rendezése. | Stabil konstruktorok, véletlen belső exportok és körkörös importok nélkül. | Teljes import/API és regressziós teszt sikeres; a ki nem hirdetett régi problem-modul exportok migrálandók. |
-| `scikit_femm/physics/magnetic/boundaries.py` | Új / kiemelt | A korábbi problem.py modulból kiemelt peremfeltétel-modellek, változatlan végrehajtott definíciókkal. | Felelősségek szétválasztása duplikáció nélkül. | 55 definíciós eredeti AST-fingerprint, analitikus/regressziós és TEAM36 tesztek sikeresek. A dokumentált korábbi axi fizikai konvenciók megmaradtak. |
-| `scikit_femm/physics/magnetic/forms.py` | Új / kiemelt | A korábbi problem.py modulból kiemelt gyenge alakok, változatlan végrehajtott definíciókkal. | Felelősségek szétválasztása duplikáció nélkül. | 55 definíciós eredeti AST-fingerprint, analitikus/regressziós és TEAM36 tesztek sikeresek. A dokumentált korábbi axi fizikai konvenciók megmaradtak. |
-| `scikit_femm/physics/magnetic/materials.py` | Új / kiemelt | A korábbi problem.py modulból kiemelt anyagosztályok és anyagtörvények, változatlan végrehajtott definíciókkal. | Felelősségek szétválasztása duplikáció nélkül. | 55 definíciós eredeti AST-fingerprint, analitikus/regressziós és TEAM36 tesztek sikeresek. A dokumentált korábbi axi fizikai konvenciók megmaradtak. |
 | `scikit_femm/physics/magnetic/problem.py` | Módosított | Az anyagok/peremek/gyenge alakok külön modulba kerültek; megmaradt az assembly és a problémahomlokzat. Runtime frekvencia esetén a komplex formák előkészítése is javítva. | Tiszta fizikafelelősség, végrehajtható és validált publikus API. | Teljes regresszió és fizikai fingerprint sikeres. Az anizotrop Aphi/áramköri mérték és a termikus radiation routing ismert korlátait nem írtam át. |
 | `scikit_femm/physics/thermal/__init__.py` | Módosított | Új/kiemelt publikus API explicit exportja; importok és szükség esetén lusta coupling betöltés rendezése. | Stabil konstruktorok, véletlen belső exportok és körkörös importok nélkül. | Teljes import/API és regressziós teszt sikeres; a ki nem hirdetett régi problem-modul exportok migrálandók. |
-| `scikit_femm/physics/thermal/boundaries.py` | Új / kiemelt | A korábbi problem.py modulból kiemelt peremfeltétel-modellek, változatlan végrehajtott definíciókkal. | Felelősségek szétválasztása duplikáció nélkül. | 55 definíciós eredeti AST-fingerprint, analitikus/regressziós és TEAM36 tesztek sikeresek. A dokumentált korábbi axi fizikai konvenciók megmaradtak. |
-| `scikit_femm/physics/thermal/forms.py` | Új / kiemelt | A korábbi problem.py modulból kiemelt gyenge alakok, változatlan végrehajtott definíciókkal. | Felelősségek szétválasztása duplikáció nélkül. | 55 definíciós eredeti AST-fingerprint, analitikus/regressziós és TEAM36 tesztek sikeresek. A dokumentált korábbi axi fizikai konvenciók megmaradtak. |
-| `scikit_femm/physics/thermal/materials.py` | Új / kiemelt | A korábbi problem.py modulból kiemelt anyagosztályok és anyagtörvények, változatlan végrehajtott definíciókkal. | Felelősségek szétválasztása duplikáció nélkül. | 55 definíciós eredeti AST-fingerprint, analitikus/regressziós és TEAM36 tesztek sikeresek. A dokumentált korábbi axi fizikai konvenciók megmaradtak. |
 | `scikit_femm/physics/thermal/problem.py` | Módosított | Az anyagok/peremek/gyenge alakok külön modulba kerültek; megmaradt az assembly és a problémahomlokzat. A FE .value elavult hozzáférését azonos tömbhozzáférés váltja. | Tiszta fizikafelelősség, végrehajtható és validált publikus API. | Teljes regresszió és fizikai fingerprint sikeres. Az anizotrop Aphi/áramköri mérték és a termikus radiation routing ismert korlátait nem írtam át. |
 | `scikit_femm/post/__init__.py` | Módosított | Új/kiemelt publikus API explicit exportja; importok és szükség esetén lusta coupling betöltés rendezése. | Stabil konstruktorok, véletlen belső exportok és körkörös importok nélkül. | Teljes import/API és regressziós teszt sikeres; a ki nem hirdetett régi problem-modul exportok migrálandók. |
 | `scikit_femm/post/eqs.py` | Új / kiemelt | Új V/E/D/J, külön Ohm- és dielektromos veszteség, peak/RMS komplex teljesítmény, BE energia/algoritmikus disszipáció és diszkrét töltésfolytonosság. | Az EQS megoldás fizikai ellenőrizhetősége. | Analitikus mező-, áram-, teljesítmény- és energiamérleg tesztek sikeresek; diszperzív tároltenergia-törvény nincs önkényesen feltételezve. |
@@ -99,7 +63,6 @@ a forrásuk a mellettük jelölt korábbi problem/példa modulból lett eltávol
 | `scikit_femm/solvers/potential.py` | Új / kiemelt | Közös valós/komplex Dirichlet/lebegővezető-DOF összevonás, gauge, komponens-kompatibilitás és reakciók. A nulla axi mértékű Robin nem ad hamis horgonyt. | Statikus és EQS vezetők redundáns kényszerek nélküli kezelése. | Statikus és EQS analitikus, töltés/áram/gauge tesztek sikeresek. |
 | `scikit_femm/solvers/solver.py` | Módosított | Valódi soronként skálázott maradék, teljes mező–áramkör iteráció, csillapított Newton/hibrid, line search/Picard fallback, atomi állapotkezelés, hibajelzés és lépésdiagnosztika. | Hamis konvergencia és sikertelen állapotcommit megszüntetése. | Solver és fizikai regressziók sikeresek. Numerikus Newton O(N) assembly és O(N²) tárolás: kis kutatási feladatokra. |
 | `scripts/check-installed.py` | Új / kiemelt | Külön wheel-telepítésből importáló, valódi belső DOF-os EQS solve, öröklési/adat- és natív Gmsh ellenőrzés. | A forráskönyvtár ne fedjen el csomagolási hibát. | Sikeres telepített csomagteszt, szabad maradék 2,6563e-17. |
-| `tests/test_baseline.py` | Módosított | Fizikai facade importok, a régi TEAM36 mérés megőrzése, három toleranciás konvergenciavizsgálat és a WP5-ben rögzített konvergált referencia ellenőrzése. | Ne hibás iterációs leállást fagyasszon be a baseline. | Minden baseline sikeres; az eredeti 14,402125 K megmarad dokumentált korábbi megfigyelésként. |
 | `tests/test_eqs.py` | Új / kiemelt | Új analitikus EQS/RC/relaxáció/interface/mérleg/finomítás és érvénytelenbemenet tesztek, példa és nulla mértékű axi Robin. | Új fizikai megfogalmazás validálása. | A teljes -W error futásban minden eset sikeres. |
 | `tests/test_interfaces.py` | Módosított | Importok átállítása a kiemelt fizikafacade-ra; a numerikus állítások változatlanok. | A csomag új felelősséghatárainak használata. | Az összes eredeti interface/mortar/postprocesszor teszt sikeres. |
 | `tests/test_mortar.py` | Módosított | Importok átállítása a kiemelt fizikafacade-ra; a numerikus állítások változatlanok. | A csomag új felelősséghatárainak használata. | Az összes eredeti interface/mortar/postprocesszor teszt sikeres. |
@@ -108,12 +71,3 @@ a forrásuk a mellettük jelölt korábbi problem/példa modulból lett eltávol
 | `tests/test_solvers.py` | Új / kiemelt | Új maradék, állapotcommit/rollback, Jacobivalidálás, Picard/Newton/hibrid, Curie, termikus BE, komplex és időfüggő áramkör, SciPy API tesztek. | Minden solver-változás regressziós védelme. | 44 célzott eset sikeres; a numerikus Jacobinak nincs nagyméretes teljesítményígérete. |
 
 ## Git és kizárt helyi állományok
-
-Dedikált ág: `work/wp5-wp4-wp6`. Külön helyi checkpointok készültek a WP5 terv,
-megvalósítás, WP4 EQS terv/megvalósítás és WP6 migrációs döntések után.
-A végső commit/push csak a teljes zöld futás és a publikálandó fa/történeti
-objektumok ellenőrzése után történik, a felhasználó explicit felhatalmazásával.
-Az ideiglenes SDK/dependency/install/build/cache/JUnit állományok nem részei a
-commitnak. A felhasználó korábban megadott, untracked TEAM36 Markdown/figures
-könyvtára érintetlen és nincs stage-elve. A korábbi legacy állapot Gitből
-visszaállítható; nincs szükség duplikált forrásmásolatokra a csomagban.

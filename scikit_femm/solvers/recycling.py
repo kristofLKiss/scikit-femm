@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from inspect import signature
+from time import perf_counter
 import warnings
 import numpy as np
 from scipy.sparse import csc_matrix
@@ -30,6 +31,7 @@ class RecycledLUSolver:
     krylov_iterations: int = 0
     direct_recoveries: int = 0
     refinement_steps: int = 0
+    solve_seconds: float = 0.
 
     def __post_init__(self):
         if not 0 < self.rtol < 1 or self.max_krylov<1:
@@ -62,6 +64,7 @@ class RecycledLUSolver:
         return solution
 
     def __call__(self, matrix, rhs):
+        started=perf_counter()
         matrix=csc_matrix(matrix)
         rhs=np.asarray(rhs)
         if (matrix.shape[0]!=matrix.shape[1] or rhs.shape!=(matrix.shape[0],)
@@ -108,4 +111,5 @@ class RecycledLUSolver:
             error=error_of(solution)
             if not np.all(np.isfinite(solution)) or error>self.rtol:
                 raise ValueError(f'Direct recovery residual {error:g} exceeds {self.rtol:g}.')
+        self.solve_seconds+=perf_counter()-started
         return solution

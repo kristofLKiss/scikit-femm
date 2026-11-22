@@ -1,93 +1,4 @@
-# WP8 temperature-following mesh — 2026-10-21
-
-The separately authorized WP8 implements conforming, z-dependent radial quad
-rows, cold/Curie/hot FE labels with identical continuous constitutive laws,
-conservative enthalpy remapping and variable-mesh checkpoints. Final regression:
-**372 passed, zero warnings/skips/failures, 146.46 s**, including all 345 previous
-cases and 27 new analytical/lifecycle cases. Source-native/overlay quadrature
-error is recorded separately from the nonlinear enthalpy projection residual.
-
-Frozen 62.5 s legacy T, article Model A and paper transport, newly solved EM:
-
-| Mesh | EM DOFs | Full power [W] | One-sided Bz jump RMS [T] | mu excess variation |
-|---|---:|---:|---:|---:|
-| Fixed shell, medium quad | 14867 | 64271.987034 | 0.106087044 | 388.52965 |
-| Local rows, 0.1 mm transition target | 51587 | 64296.061205 | 0.010481805 | 282.97652 |
-| All radial targets halved | 93585 | 64304.492410 | 0.005239080 | 108.68098 |
-
-Successive local powers differ by 0.01311%; local Bz jumps still halve. This
-supports a substantial spatial-discretization contribution to the ripple,
-despite already stable integrated power. Native FE shape derivatives are used;
-there is no finite-difference step to adjust. Pointwise constitutive mu and
-the cellwise assembly mu are exported separately without smoothing. Variation
-and jump indicators alone do not prove physical saturation is absent.
-
-The local grids contain 9060/18120 thermal cells, with cold/Curie/hot counts
-3160/5055/845 and 6330/10095/1695. Whole-mesh minimum angles are 10.35/20.19
-degrees, with positive scaled Jacobians. End/bulk anisotropic size jumps remain
-explicit. Solver times are 20.13/108.18/176.53 s for the three cases under shared
-local load; this is an accuracy comparison, not an equal-error performance claim.
-
-Corrected coupled continuation, 62.5--64.5 s at dt=0.5 s: five accepted states,
-one initial transfer and four moving remeshes, 51587 EM DOFs. Final power is
-63766.325 W, axis/surface 714.35560/832.66848 Celsius. The middle-plane Curie
-front moves 16.63294 -> 15.75539 mm. Maximum EM/heat residuals are
-8.295e-7/4.333e-9, remap overlay energy error 6.99e-14, independent native/
-overlay error 3.02e-7. All saved phases meet the requested radial sizes;
-row-coordinate error <7.79e-16 m. Actual restart is bit-identical in T, A and
-mesh fingerprint. Runtime before restart: 447.96 s. Moving-step nodal remap
-correction <=0.363 K; initial coarse-grid transfer 1.275 K. Actual artifacts:
-`results/wp8-curie-local-corrected/` and `wp8-curie-continuation-corrected/`;
-earlier local double-map runs are superseded, not accepted baselines.
-
-Full transfer/restart evidence is in `wp8-report.hu.md`.
-A continuation from the old T field is not a new self-consistent
-article-data prehistory. No new 0--70 s adaptive benchmark result is asserted.
-The original 70 s and 0.2 s results below are preserved as separate baselines.
-Local primary sources and equations: `wp8-curie-remeshing.md`.
-
----
-
-# WP7 mesh/material follow-up — 2026-10-21
-
-The authorized follow-up adds opt-in graded halos, native Q2 TEAM36 cells and
-article-defined scenario materials. **345 tests pass, zero warnings/skips or
-failures, 140.51 s.** The original 70 s results below remain legacy-data results.
-New article coupling was executed through 0.2 s at complete resolution; eighteen
-independent frozen-state solves separate mesh and material effects. A new
-70 s article-data history has not been simulated. Results and all file changes:
-`wp7-mesh-material-report.hu.md`. No adaptive remeshing or next WP was started.
-
----
-
-# WP7 completed execution — 2026-10-21 (legacy-data baseline)
-
-The requested fixed-mesh TEAM36 transient completed all 171 states through
-70 s. Final regression: **322 passed, no warnings/skips/failures, 96.89 s**.
-The unchanged-data run gives 12.686659 MJ induced energy, 57.4681 kW at 70 s,
-729.1512 Celsius on the midplane axis and 833.4259 Celsius on its surface.
-Reference agreement is partial; the excessive power peak and local permeability
-differences remain explicit findings. Full metrics, mesh/time studies and
-limitations are in the WP7 section below and `wp7-report.hu.md`.
-
----
-
 # WP6 final regression and packaging status — 2026-10-20
-
-**285 passed, zero skipped/failed, zero warnings, 16.16 s**, using
-`python -m pytest -q -W error --junitxml=.wp4tmp/final.xml -o junit_family=xunit1`.
-The source/AST audit imports every package module without unresolved global
-names. All 55 extracted physical definitions and all TEAM36 data arrays match
-their pre-extraction versions (fingerprints in `wp6-packaging.md`). No mesh
-fixtures were added. Fixed-mesh TEAM36 tolerance convergence and its WP5 limit
-are both checked. The published energy reference remains **2.48e7 J**.
-
-The installable wheel built successfully, contains 68 archive entries without
-legacy/cache/native SDK files, and passed a separate installed-package EQS solve
-with free residual 2.6563e-17; Gmsh 4.14.1 native initialize/finalize also passed.
-See `wp6-packaging.md` for staged results, timings, migration and scope limits.
-WP5 and linear stationary/harmonic/transient WP4 were complete at this
-historical milestone; WP7 completion is reported above.
 
 ---
 
@@ -163,72 +74,18 @@ Three Gmsh-backed integration regressions were added for WP0.5:
 |---|---|---|
 | Axisymmetric low-frequency coil, fixed J vs circuit | 2 turns, `w=h=1 cm`, radius 3 cm, gap 0.5 cm, `I_turn=1 A`, target total 2 A; mesh size 1 cm; P1 | Circuit-current result `2.0 A` within `1e-12`; relative difference of three sampled `A_phi` values `<1e-10`. Earlier run at 0.2 cm mesh measured relative difference `3.8541e-22` and point `A_phi` values `[1.60145517e-7, 3.60099957e-7, 5.31393940e-7] Wb/m`. |
 | Axisymmetric thermal backward Euler | 43 nodes, 68 triangles, 3 time values from 0 to 1 s, 2 turns, coarse mesh | Shape `(3,43)`; final temperature min `292.7846781076 K`, max `295.2596684176 K`, each relative tolerance `1e-8`. |
-| TEAM36 staggered harmonic EM → thermal | Full benchmark geometry/excitation/material tables; 2 of half-domain turns for coarse execution; 1 s, 2 thermal values; EM 1139 nodes, heat 248 nodes; EM/thermal Picard max 60, `precision=1e-4` | `T_hist` shape `(2,248)`, `q_hist` shape `(1,394)`; maximum temperature increase `14.4021249733 K` and maximum transferred source `120841288.0887 W/m³`, relative tolerance `1e-6`. |
-
-The TEAM36 test proves the example remains executable with a reduced mesh and
-short horizon. It is not a reproduction of the published TEAM36 mesh or
-reference transient. Runtime and peak memory were not separately measured;
-pytest wall time above is the suite duration, not a per-case benchmark.
 
 Gmsh SDK package/native import, initialization, and finalization was separately
 smoke-tested. Package imports and byte-compilation of `scikit_femm`, examples
 and tests also completed successfully.
 
-## TEAM36 PDF and example reconciliation
-
-`examples/magnetics/TEAM/TEAM36/TEAM36.pdf` is retained unchanged. Di Barba et
-al., *A benchmark problem of induction heating analysis*, International
-Journal of Applied Electromagnetics and Mechanics 53 (2017), S139–S149,
-DOI 10.3233/JAE-162249, specifies a weakly coupled axisymmetric harmonic EM and
-transient thermal problem. It agrees with the v3.3 example on:
-
-| Input | PDF | Example | Assessment |
-|---|---:|---:|---|
-| Billet length/radius | 1000 mm / 30 mm | 100 cm / 3 cm | Match |
-| Coil length/inner radius | 1000 mm / 48 mm | 100 cm / 4.8 cm | Match |
-| Turn axial/radial size | 40 mm / 20 mm | 4 cm / 2 cm | Match |
-| Turns represented | 20 | `turn_count_half=10` | Half-domain symmetry assumption |
-| Excitation | 2 kHz, 3500 A RMS | 2 kHz, 3500 A RMS | Match |
-| Magnetic temperature model | Model A, recommended `C=20 °C` (also Model B `α=6`) | Model A, `C=20` | Match |
-| Curie temperature | 770 °C | 770 °C | Match |
-| Convection/emissivity | 7 W m⁻² K⁻¹ / 0.8 | Same | Match |
-| External temperatures | lateral 70 °C, end 25 °C | Same | Match |
-| Table 3 induced energy | `2.48e7 J` Model A C=20; `2.42e7 J` C=100; `2.42e7 J` Model B α=6; `2.45e7 J` α=16 | Not captured from example | Corrected to the owner-provided TEAM36.md transcription; not yet numerically compared |
-
-The paper's copper conductor wall is 3 mm. The model represents turns as solid
-impressed-current regions, assigns copper conductivity zero and omits tube
-wall geometry, so copper eddy losses are not represented. The source keeps the
-700 °C resistivity as `9.50e-6 Ω·m`; WP0.5 deliberately preserves this input.
-The paper plots several thermal material curves but does not tabulate all
-example arrays. The example's approximately 0.2 mm billet shell mesh,
-nearest-center EM-to-thermal transfer, optional power rescaling and 25 s
-default horizon are modeling choices; they are not all benchmark prescriptions.
-The paper's illustrated temperature profiles include 62.5 s and plots extend
-to about 80 s, so time histories cannot be equated directly.
-
 ## Coverage status and limits
-
-The structural package and the executable circuit, thermal and reduced TEAM36
-paths are restored. WP0.5 did not make a baseline claim for a linear planar
-magnetic case, harmonic eddy-current power balance, transient magnetic
-backward-Euler comparison to an analytic RL history, nonlinear B-H convergence,
-full-resolution TEAM36 values, conservation residuals, runtime per solve or
-peak memory. These remain explicit follow-up baseline work before production
-refactoring of those behaviors. No result has been changed to make a test
-pass.
 
 No new physical formulation or numerical method was introduced. No mesh
 fixtures are saved; integration tests generate their small meshes in a
 temporary directory at test time.
 
 ## WP1 geometry and mesh regressions
-
-The existing baseline remains the reference for production physics. WP1 added
-opt-in geometry/mesh tests without changing TEAM36 materials or any physical
-weak form. On Python 3.12.2, Gmsh API/native 4.14.1, meshio 5.3.5 and
-scikit-fem 11.0.0, the complete suite reports **14 passed, 17 warnings** in
-approximately 3 seconds. Warnings are the existing NumPy `numpy.matlib`
-pending deprecation and scikit-fem `.value` deprecation notices.
 
 Geometry/mesh-specific command:
 
@@ -256,11 +113,6 @@ this controls the target-size field, not a strict element-by-element growth
 ratio. Transfinite curves override background size fields along the curves.
 Mixed triangle/quad output fails explicitly because the current scikit-fem
 facade imports one element family at a time.
-
-No performance benchmark was added; the recorded ~3 s is pytest wall time for
-the whole suite and must not be interpreted as solver or meshing throughput.
-No production equations, constitutive values, material tables, or TEAM36
-reference values were changed in WP1.
 
 ## WP2 conforming interface validation
 
@@ -350,12 +202,6 @@ At this conforming checkpoint no rotor motion, nonmatching coupling,
 multiplier solve or conditioning experiment was claimed; stationary mortar
 results follow below. Curved mesh geometry, vector fields and branched
 interface graphs still require dedicated adapters or explicit splitting.
-
-The 2.87 s measurement is suite wall time, not an interface scaling or solver
-performance benchmark; the before/after timings are not controlled comparisons.
-Trace operators are sparse observations of existing DOFs. Per-case memory and
-large-mesh scaling were not measured. Production magnetic/thermal forms,
-MeshPolicy and TEAM36 inputs remain byte-for-byte unchanged by WP2.
 
 ## WP2 stationary mortar validation
 
@@ -494,21 +340,7 @@ reduced-system conditioning only within `max_dense_dofs` (default 512; 0 omits
 that estimate). Large-scale memory, preconditioning and throughput are not
 measured. No persistent mesh fixtures were added.
 
-Nonlinear/transient/circuit end-to-end mortar solves, near-axis or nonzero
-axisymmetric magnetic traction, higher-order/vector/DG/curved coupling,
-automatic crosspoints, moving air-gap equations and phase-periodic coupling
-are not validated by this step. The existing circuit, backward-Euler and
-reduced TEAM36 tests all still pass. Historical full-resolution TEAM36 and
-other physics coverage gaps above remain open. The benchmark energy remains
-`2.48e7 J` and material properties are untouched. This records the WP2 checkpoint.
-
 ## WP3 postprocessing validation
-
-WP3 is implemented on `work/wp3-postprocessing`. The design and initial
-characterization precede implementation (`bac4574`); production postprocessing
-and analytical tests are checkpointed in `136f389`. Physical assembly, solver,
-circuit equations, geometry/mesh policies, mortar, TEAM36 data and all 79
-accepted tests are unchanged. Prior WP2 sections are historical checkpoints.
 
 Final executed command (same Python/dependency versions as above):
 
@@ -658,11 +490,6 @@ cache effects and are not a controlled speedup comparison. Sparse mask solves
 and FE probe maps are used; large-scale memory/throughput and nonlinear/history-
 aware recovery were not benchmarked. At most 128x128 generated grids are used;
 no reusable mesh fixture is saved.
-
-Remaining scope and migration restrictions are explicit in
-`wp3-postprocessing.md`. Full-resolution TEAM36 and historical physics-baseline
-gaps remain open. No material property was altered, and the benchmark energy
-remains `2.48e7 J`. This records the WP3 checkpoint; the subsequent WP4 step follows.
 
 ## WP4 stationary electrostatic validation
 
@@ -830,13 +657,6 @@ assembly followed by unit-voltage solves; no large-scale memory/conditioning
 or throughput benchmark was performed. Largest new reference grid has 6144
 triangles. No reusable mesh fixture or dependency source was saved.
 
-Current scope is the stationary real SPD dielectric milestone. Nonlinear/
-history/complex response, EQS conductivity/frequency/time, general open or
-periodic boundaries, electrostatic forces/torques and curved mesh geometry are
-not claimed validated. Existing physical formulations, MeshPolicy, mortar,
-TEAM36 data and its `2.48e7 J` reference remain unchanged. Remaining API and
-migration limits are in `wp4-electrostatics.md`. WP5 has not been started.
-
 ## WP5 — superseding solver validation (2026-10-20)
 
 The user authorized WP5 first, followed by WP4 completion and WP6. WP5 final:
@@ -846,16 +666,6 @@ scheduled for WP6 cleanup. Dependency versions match the prior baseline.
 The 39 new cases validate residual gates, exact constraints, history isolation,
 complex/indefinite linear algebra, nonlinear B-H, thermal BE, Curie models,
 temperature conductivity, complex circuits and runtime frequency promotion.
-
-`wp5-solvers.md` records equations, timings, per-file changes and limitations.
-The original TEAM36 update-only observations are retained above. A new
-fixed-mesh tolerance study at 1e-7/1e-9/1e-11 produces temperature rises
-14.4536213213 / 14.4536883434 / 14.4536888779 K and heat-source maxima
-120842655.4497 / 120842771.0259 / 120842771.9780 W/m³. Successive errors shrink
-by more than ten, with final changes 5.35e-7 K and 7.88e-9 relative.
-The test checks convergence rather than replacing the old observation with an
-arbitrary new target. Physical tables and the **2.48e7 J** reference are unchanged.
-# WP4 EQS completion — 2026-10-20
 
 After WP5, all 55 stationary electrostatic regressions passed following shared
 conductor extraction. Then 43 EQS cases passed, and the full suite passed
@@ -868,325 +678,7 @@ RC current charging/discharging, series-Robin RC, charge relaxation and BE
 refinement, manufactured complex source spatial refinement. Source links,
 equations, SI/phasor conventions and per-file risks are in `wp4-eqs.md`.
 
-## WP7 measured validation (completed 2026-10-21)
-
-The pre-WP7 suite passed **285 tests in 16.76 s**. After structured TEAM36,
-conservative coupling, restart/locking, opt-in assembly and linear acceleration,
-the final complete suite passed **322 tests in 96.89 s**, no failures/skips and
-warnings treated as errors. JUnit uses `-o junit_family=xunit1` because the
-existing `record_property` fixtures intentionally report numerical metrics.
-The exact cp-primitive, manufactured uniform-billet enthalpy and low-field
-material illustration tests are included. The enthalpy integration reproduces
-the analytical cylinder mass and original cp integral within 2e-14 relative.
-Earlier complete checkpoints passed 319 tests (95.65 s) and 320 (90.89 s).
-Runtime includes concurrent long-run work and is not a controlled comparison.
-
-Environment: Python 3.12.2, NumPy 2.3.4, SciPy 1.16.2, scikit-fem 11.0.0,
-Gmsh Python/API and native SDK 4.14.1, meshio 5.3.5, Matplotlib 3.10.7.
-
-The requested full run has 171 states, 0–10 s at dt=0.2 s and 10–70 s at
-dt=0.5 s. It uses Model A, C=20 Celsius, 3500 A RMS, 2 kHz, unchanged
-material tables, EM residual threshold 1e-6 and heat threshold 1e-8.
-Its fixed mesh has 27,294 triangles / 54,843 P2 magnetic DOFs and
-26,574 triangles / 53,613 P2 thermal DOFs. Maximum radial sizes are
-250 micrometers in the core and 45.455 micrometers in the outer 0.5 mm;
-bulk axial size is 4.995 mm. Four interfaces share nodes/DOFs. No remeshing.
-
-### Independent frozen cold-state mesh study
-
-| Mesh | EM DOFs | Full-billet power [W] | Change from nominal |
-|---|---:|---:|---:|
-| Nominal | 54,843 | 180729.497254442 | — |
-| Coarser radial/axial/air/coil | 15,150 | 181676.845063641 | +0.5242% |
-| Finer radial | 107,967 | 180349.048466169 | -0.2105% |
-| Finer axial | 106,759 | 180726.580116257 | -0.001614% |
-| Finer air/coil | 54,950 | 181623.310731078 | +0.4946% |
-
-All four independent solves met the unchanged 1e-6 nonlinear residual gate.
-This measures cold-state spatial sensitivity, not hot Curie-front convergence.
-Diagnostic meshes are generated outputs rather than committed fixtures.
-Native FE shape functions evaluate initialization on each diagnostic mesh;
-this operation does not transfer or alter the full transient's history.
-
-### Independent frozen hot state at 25 s
-
-The nominal 25 s state gives 239293.990050179 W. With the same continuous
-temperature field initialized on the finer radial mesh (107,967 magnetic
-DOFs), the independent magnetic solve gives **239291.881089916 W**,
-**-0.0008813%** relative change. It accepted residual 8.26178e-7 after
-33 Anderson iterations without Picard fallback; solve time 303.60 s,
-total setup/interpolation/solve time 322.72 s. This checks a frozen hot-state
-magnetic problem and does not rerun the thermal history on the finer mesh.
-The 25 s nominal midplane T=770 crossing is at r=26.5734 mm. The local
-homogeneous estimate delta=sqrt(2/(omega*mu0*mu_r*sigma)) has a minimum
-about 0.4017 mm along that profile; the surface value is about 11.967 mm.
-The local skin-depth expression is diagnostic, not a new constitutive model.
-
-### Independent frozen hot state at 62.5 s
-
-The nominal power is **63892.186166709 W**; radial refinement gives
-**63906.432210794 W**, a **+0.0222970%** change. The nonlinear residual is
-8.7478772e-7, with 38 Anderson iterations and 161.37 s total study time.
-Both hot studies prescribe the saved temperature field and do not integrate
-a finer-mesh thermal history. These small power differences do not establish
-pointwise permeability convergence or eliminate the visible local ripples.
-
-### Independent short-time refinement
-
-A coarser full-20-turn P2 model ran to 0.4 s with EM/heat precision
-1e-8/1e-10. The physical geometry and material data were unchanged.
-
-| dt [s] | Midplane surface [C] | Induced energy [J] |
-|---:|---:|---:|
-| 0.2 | 73.9329855060 | 80791.1777031 |
-| 0.1 | 76.5757355661 | 82159.5514540 |
-| 0.05 | 77.9943596143 | 82889.3572659 |
-| 0.025 | 78.7267158684 | 83266.1112047 |
-
-Successive temperature differences are 2.64275, 1.41862 and 0.732356 K;
-the ratios approach two, consistent with first-order staggered BE. The maximum
-discrete step-balance defect was 2.98e-8. This does not establish time-step
-convergence of the full 70 s transient or its Curie crossing.
-
-### Migrated short smoke case
-
-The tested two-half-turn coarse SI case uses the corrected coil packing and
-axisymmetric surface-loss composition. It is a new scenario and does not
-silently replace the legacy observations recorded above. At nonlinear
-tolerances 1e-5/1e-7/1e-9 the 0.2 s maximum rises are
-3.15285177359 / 3.15285221383 / 3.15285220768 K; final powers are
-9714.39752664 / 9714.39929925 / 9714.39929533 W. Successive differences
-decrease, with no material-table change. The old example implementation is
-recoverable from Git at `814cc52`.
-
-### Reference interpretation
-
-The reference induced energy remains **2.48e7 J**. Its integration interval is
-not unambiguously specified by the supplied document. The 700 Celsius
-resistivity remains **9.50e-6 ohm m**; no decimal correction or smoothing was
-introduced. Raster-figure values are approximate observations and do not
-provide an exact numerical regression dataset. The completed run's reference
-comparison is below; successful unit tests do not by themselves prove reference
-agreement. See `wp7-team36.md` for modeling conventions and scope.
-
-### Completed requested 70 s transient
-
-All 170 steps accepted the original nonlinear residual criteria, with 171
-finite saved states, no Anderson-to-Picard recovery and no adaptive remeshing.
-
-| Time [s] | Full-billet power [W] | Midplane axis [C] | Midplane surface [C] | Midplane T=770 crossing [mm] |
-|---:|---:|---:|---:|---:|
-| 0 | 180729.497254 | 20 | 20 | none |
-| 10 | 287766.862393 | 73.773345 | 445.494969 | none |
-| 12.5 | 309883.150731 | 112.127545 | 532.558219 | none |
-| 25 | 239293.990050 | 342.909489 | 841.476494 | 26.573402 |
-| 49.5 | 86575.662182 | 640.090111 | 835.562629 | 20.740842 |
-| 62.5 | 63892.186167 | 707.714014 | 833.008175 | 16.632756 |
-| 70 | 57468.088289 | 729.151204 | 833.425855 | 13.788017 |
-
-The power maximum is 631867.793981 W at 19 s. The maximum saved P2 nodal
-temperature over the entire history is 1075.426851 C at 36 s, r=29.568182 mm,
-z=424.575 mm. The global maximum at 70 s is 958.026788 C. These are distinct
-from the reference midplane probes and have no supplied local reference.
-
-| Whole-run metric | Observed value |
-|---|---:|
-| Full billet mass | 22.1953520976 kg |
-| Lagged-source induced energy | 12686658.9999077 J |
-| Net outward boundary energy | 752486.7386272 J |
-| Discrete BE storage | 11933879.6871877 J |
-| Physical cp-integrated enthalpy rise | 11890322.7246110 J |
-| Relative integrated discrete energy defect | 2.3061556e-5 |
-| Relative physical enthalpy defect | 0.0034563502 |
-| Maximum single-step discrete balance defect | 9.0567999e-5 |
-| Maximum EM row backward residual | 9.9987639e-7 |
-| Maximum heat row backward residual | 9.9412390e-9 |
-| Maximum parent-cell power-transfer defect | 2.9104779e-16 |
-| Maximum conforming trace jump L2 | 1.6167032e-19 |
-
-The finite-element endpoint/cellwise cp discretization is preserved; its
-discrete storage need not equal the physical cp primitive. Both defects are
-reported without changing the equations or compensating the source afterwards.
-The source convention is RMS and full-billet power includes the symmetry factor
-two. Energy is reconstructed from preceding-state power times the actual dt.
-
-Artifact validation rebuilt the deterministic mesh/fingerprint and checked
-the 171x53613 thermal history, finite complex final field, ten NPZ CRCs
-(including one recovery backup), seven 601-point profiles and twenty PNG/PDF
-files. The source-to-preceding-power difference is at most 4.50e-11 relative,
-including the retained thermal r+1e-12 regularization. Evidence is saved locally
-in `results/wp7-team36-70s/artifact_validation.json` and `assessment.json`.
-Generated outputs and scratch/cache files remain Git-ignored.
-
-The elapsed counter is 11431.47 s (about 3 h 10 min), including accumulated
-resume phases; it is not the total development campaign or a controlled timing
-comparison. Median recorded EM/heat times are 35.64/7.26 s. EM iterations
-min/median/max are 21/26/67, with 5617 assemblies over accepted-state records.
-LU/Krylov counters cover only the final process since resume: EM 965/76278,
-heat 2/16991. A working-set snapshot near 31 s was about 698 MB; no whole-run
-peak-memory measurement is claimed.
-
-### Quantitative reference findings and remaining limitations
-
-Reference Fig. 6 visually suggests about 350 kW for C=20 and 300 kW for C=100;
-the computed C=20 maximum is about 81% above the 350 kW estimate. The falling
-power trend agrees. At 62.5 s, reference Fig. 7 suggests about 717 C on axis,
-823–825 C at the surface and a 770 C crossing near 16 mm; the computed values
-are 707.714 C, 833.008 C and 16.633 mm. These are raster estimates, not exact
-regression targets. The computed axial permeability is 335.46 versus roughly
-550–560 in the figure, and local permeability ripples remain visible.
-
-The unchanged legacy 700 C resistivity gives sigma=0.1053 MS/m and conflicts
-with the paper's smooth plotted conductivity trend. The paper has no resistivity
-table. Its role in the power discrepancy is a hypothesis; no modified-data
-control run was executed. Low-field material interpolation and the
-paper's alternative B–H parameterization also require separate assessment.
-The paper's 2.48e7 J is retained without assigning it an unsupported 70 s horizon.
-No full-run temporal/thermal spatial convergence, pointwise permeability
-convergence or off-midplane hotspot validation is claimed. Adaptive remeshing
-and the next work package remain unstarted.
-
-## WP7 follow-up: halo, rectangular cells and article material observations
-
-Source checkpoint `0dfe84b` preserves the accepted run. The legacy defaults and
-old checkpoint interpretation remain tested. New choices are explicit in
-parameters and restart metadata: material_model, property_source, mesh_sizing,
-mesh_cell_type, growth rate and Model B alpha. The example now selects
-paper-a/paper/quad/graded; the package API retains legacy defaults.
-
-Three sizing issues were addressed in the opt-in path: a 10 m far target,
-the CharacteristicLengthMin alias's 10 mm global floor, and the absence of an
-explicit constant material-interior field. New Restrict interiors and exterior
-h=min(h_far,h_edge+growth*d) use an actual 15 mm far cap and growth=0.3. Exterior
-structured edge means use reconciled node counts; interior structured edges
-do not radiate unnecessary air refinement. No clipping of measured errors or
-reference-data replacement was used.
-
-### Complete-resolution air geometry quality
-
-| Case | EM cells / DOFs | Min angle [degrees] | Max vertex valence | Max adjacent sqrt(area) ratio |
-|---|---:|---:|---:|---:|
-| Accepted legacy triangles | 27294 / 54843 | 0.185399 | 77 | 31.30298 |
-| Graded triangles | 34479 / 69286 | 18.07630 | 9 | 1.833158 |
-| Graded quads | 17455 / 70151 | 24.73446 | 7 | 3.863724 |
-
-Billet quad angles are 90 degrees and corner scaled Jacobians are one. Core/
-skin aspect ratios are about 20/120; rectangles do not remove anisotropy.
-All measured cells were convex/nondegenerate. A thin-layer analytical Poisson
-problem, u=exp(-x/0.0002)*cos(2*pi*y/0.05), used matching 11x10 grids and three
-successive uniform refinements. Relative P2 triangle L2 errors are
-0.0044136664, 0.0009344246, 0.0001802178, 0.0000249735; Q2 errors are
-0.0014630738, 0.0001797236, 0.0000223372, 0.00000278933.
-Finest relative H1 errors are 0.0003008960 versus 0.0000307430. Coarse reduced
-2-norm condition numbers are 385.2984 and 908.5339. This establishes convergence
-on that stretched-grid case and a Q2 accuracy advantage there, without claiming
-universal conditioning improvement. The first two-grid triangle ratio failed;
-finer grids met the same successive-grid requirement without lowering it.
-
-### Article constitutive alternatives and source accuracy
-
-All new laws live in `benchmarks/team36_model.py`, outside generic physics.
-Article A uses literal Eqs. (1)--(3), mu_initial=600, Bs=2.05 T, a=0.5,
-Tc=770 C, C=20/100 C; B uses Eq. (4), alpha=6/16 and a nonmagnetic branch
-above Tc. Forward/inverse agreement is checked to 2e-13 relative, including
-independent Brent roots. A/C20 low-H mu_r is 601 at 20 C and 558.609272 at
-717 C; B/alpha6 approaches 600 at 20 C. Legacy low-H behavior is 351.
-
-The new k/cp/sigma curves are independently digitized Fig. 2 data with stored
-pixel calibration and source SHA256. They are approximate, not exact tables.
-Two-pixel reading scales are roughly 6 C, 9 J/kg/K, 0.16 W/m/K and 0.037 MS/m,
-plus interpolation/source uncertainty. No implicit extrapolation beyond
-0--1200 C is allowed. The unchanged legacy sigma at 700 C is 105263.1579 S/m;
-the digitized graph gives 990740.7407 S/m. The original 9.50e-6 ohm m entry
-and all legacy arrays remain unchanged.
-
-### Independent frozen-temperature controls (medium diagnostic grids)
-
-| Case | P at cold [W] | P on saved 19 s T [W] | P on saved 62.5 s T [W] |
-|---|---:|---:|---:|
-| Legacy | 190908.8615 | 633270.6024 | 65011.7327 |
-| Halo only | 191251.2209 | 635193.4286 | 65329.0004 |
-| Halo and Q2 | 198544.1100 | 636107.1538 | 65047.7924 |
-| Article A magnetism, legacy transport | 203674.9696 | 659034.0373 | 64868.6707 |
-| Article A and graph transport | 203776.8554 | 353372.5569 | 63620.2157 |
-| Article B/alpha6 and graph transport | 202412.3734 | 248971.4729 | 61940.7357 |
-
-The last three cases have identical quad coordinates/connectivity and thermal
-vectors, checked independently. The sigma-only power change is +0.0500%,
--46.3802%, -1.92459% at the three states. This is an instantaneous constitutive
-effect on prescribed temperatures, not a prediction of a new thermal history.
-All eighteen solves met residual <=1e-6. For 19 s the exact saved T was used;
-A from 25 s served as an initial guess only. These medium cold grids are
-underresolved relative to the complete model; their absolute powers do not
-replace full-resolution baselines.
-
-### Complete-resolution article A/Q2 coupling through 0.2 s
-
-The actual 70151-DOF setup completed both EM states and one BE heat step.
-Initial/final powers are 185820.21924 / 191298.41850 W; final midplane
-axis/surface temperatures are 20.0000024 / 48.4440951 C. Energy is
-37164.04385 J. Maximum EM/heat residuals are 7.60402e-7 / 2.92592e-9,
-parent-cell transfer error 1.97780e-15 and discrete step balance defect
-1.71719e-5. Elapsed counter 321.75 s, initial EM 48 iterations/255.7 s,
-next EM 22 iterations/about 40 s; observed working set approximately
-1.1--1.24 GB. Timings include parallel load. The 9.7% medium/full cold power
-difference is explicitly retained as a resolution limitation.
-
-Source reports are under ignored `results/wp7-review/`: mesh_quality.json,
-material_checks.json, three frozen_comparison.json files, full short-run
-diagnostics and controlled_interventions.json (source hash and bit-identical
-control checks). Figures include mesh, material and frozen-profile comparisons.
-The original 70 s dataset was not overwritten or relabeled. Full new temporal/
-thermal refinement and harmonic energy-equivalent BH transformation are not
-claimed. Final tests and per-file evidence are in `wp7-mesh-material-report.hu.md`.
-
-## Fresh article-data adaptive TEAM36 A, complete 0--80 s (2026-10-21)
-
-The requested run completed from uniform 20 C with paper Model A (C=20),
-paper transport data, conforming adaptive Q2 and cold/Curie/hot radial targets
-0.2/0.1/1 mm. Time steps: 0.2 s through 1 s, then 0.5 s through 80 s;
-12.5/25/49.5/62.5 s are exact accepted states. There are 164 states and
-127 remeshes. This is a new self-consistent article-data thermal prehistory,
-distinct from the previous frozen legacy-temperature refinement study.
-
-Peak power: 373271.98994 W at 17.5 s. Final full-billet power: 53738.77613 W;
-midplane axis/surface temperatures: 741.45228145 / 822.22238810 C. Full-billet
-induced energy: 12788804.14721 J; boundary outflow: 813462.08579 J;
-discrete BE storage: 11974704.08470 J; physical enthalpy rise: 11908901.24765 J.
-Relative integrated discrete/physical energy defects: 4.98856e-5 / 5.19523e-3.
-Full mass: 22.19535210 kg. P and E both include the axial factor two.
-
-Maximum EM/heat residuals: 9.99985e-7 / 9.99302e-9, below their 1e-6/1e-8
-limits. Maximum source-transfer error: 2.82635e-15; shared-DOF jump norm:
-3.20276e-21. Maximum remap enthalpy error: 1.14466e-11; overlay/native
-quadrature discrepancy: 1.00080e-7. Final EM/thermal DOFs: 51587 / 36905.
-
-During recovery, the global-only recycled linear solve check was shown to
-miss unresolved weak rows. Global plus row-scaled checks now require fresh
-LU when needed, at the unchanged 1e-12 linear tolerance. Real/complex failing
-counterexamples and the existing baselines pass: final full suite **388 tests
-in 187.43 s**, warnings treated as errors. No material or weak-form change.
-
-Limits: reference agreement is partial. At 62.5 s, Taxis/Tsurface are
-695.42536 / 814.94091 C, with the 770 C crossing at 18.12363 mm. The article
-raster suggests about 717 / 823--825 C and 16 mm. Early 12.5/25 s raw mu_r
-profiles still ripple. This single time grid does not establish temporal or
-spatial independence. The Table 3 energy (24.8 MJ) and visually integrated
-Fig. 6(a) area (about 13 MJ over 0--80 s) have an unresolved source
-normalization/integration-interval discrepancy; no reference value was altered.
-
-Artifacts: ignored `results/team36-a-adaptive1-80s-dt0p5/`; 60 verified
-PNG/PDF plots and 7 actual mapped mesh exports. Details, performance and
-per-file reporting: `team36-full-validation-results.hu.md`.
-
-
 ## WP9 sparse Newton validation (2026-10-21)
-
-Historical references above remain unchanged. Full regression: **516 passed
-in 187.62 s**, warnings as errors, zero failures/skips. Coverage adds native
-P1/P2/Q1/Q2 tangents, both metrics, complex/circuit blocks, BE/radiation,
-electric constraints, penetration bands and short adaptive Newton restart.
-The original TEAM36 material-table hash remains unchanged.
 
 Frozen large-mesh checks start from 90% of the accepted A field. These are
 warm-start solver comparisons, not cold-start timing or mesh independence:
@@ -1197,23 +689,8 @@ warm-start solver comparisons, not cold-start timing or mesh independence:
 | 3 | 31375 | 4 | 6.76250e-7 | 7.30934e-8 | 227691.2792 | 11.56 |
 | 62.5 | 44421 | 5 | 1.44490e-9 | 6.50034e-8 | 64805.3599 | 21.18 |
 
-All use sparse element tangents without Picard fallback. Jacobian nonzeros:
-1,553,728 / 1,589,744 / 2,374,880. Relative power differences from accepted
-states are below 1.30e-7. The new penetration-mode run includes the requested
-extra hot-side delta allowance and is a separate spatial experiment.
-Full-run status and limitations: `wp9-report.hu.md`.
-
 
 ### WP9 integration follow-up
-
-Final source checkpoint d570849: **520 passed in 181.34 s**, warnings as errors,
-zero failures/skips. Additional regressions cover current conductivity after
-post-EM relabeling, stretched native facet initialization without volume inverse,
-validated uniform-cold magnetic seeding and both-physics CLI routing. The first
-full-size launch failed at facet initialization before accepting a state; it
-is preserved separately and is not a numerical reference. The corrected v2
-run starts with uniform 20 C and only uses old t=0 A as a Newton initial guess.
-It rebuilds the penetration mesh and re-solves EM. See wp9-report.hu.md.
 
 
 ### WP9 final monitor checkpoint
@@ -1227,16 +704,3 @@ adaptive history. Earlier attempts remain separate, not complete baselines.
 
 
 ## Field-independent envelope validation
-
-The local-penetration v3 attempt stopped after 13.5 s, at its mesh-loop budget;
-its full 80 s duration is unknown. New explicit penetration-envelope mode:
-**534 passed in 228.11 s**, warnings as errors, no failures/skips. The previous
-533-case full run passed in 213.22 s before the main CLI regression was added.
-The original numerical references and table hashes remain unchanged.
-At 2000 Hz the existing material skin-depth estimate is bounded by 12.915466 mm
-using mu>=mu0 and sigma>=759259.25926 S/m over the supported paper range.
-Full-size copied-checkpoint 14 s probe: EM residual 5.83301e-7, heat residual
-6.28467e-16, P=339079.9653 W. Frozen Curie continuation 62.5..63 s:
-EM residual 1.97450e-8, heat residual 1.06766e-9, P(63)=64030.0658 W,
-heat balance relative=3.40438e-6. This is not a fresh 80 s prehistory. See
-penetration-envelope-report.hu.md for run status and per-file changes.

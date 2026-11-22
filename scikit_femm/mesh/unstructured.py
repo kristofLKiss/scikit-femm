@@ -75,6 +75,25 @@ class UnstructuredMeshMixin:
             # gmsh.model.mesh.generate(2)
             # gmsh.model.mesh.generate(3)
             raise NotImplementedError("Only axisymmetric and planar geometries are supported now")
+        self.mesh_generation_report={'quad_attempts':[]}
+        if getattr(self,'requested_cell_type',None)=='quad':
+            # Even full-quad recombination can leave triangles near extreme
+            # size transitions. Retry another triangulator on the same CAD
+            # and sizing constraints; never drop cells or coerce triangles.
+            current_algorithm=8
+            for next_algorithm in (6,5,None):
+                types,tags,_=gmsh.model.mesh.getElements(2)
+                counts={int(kind):len(ids) for kind,ids in zip(types,tags)}
+                self.mesh_generation_report['quad_attempts'].append(dict(
+                    algorithm=current_algorithm,triangles=counts.get(2,0),quads=counts.get(3,0)))
+                if not counts.get(2,0) or next_algorithm is None:break
+                original=Path(self.mesh_file).with_suffix('.msh')
+                gmsh.write(str(original.with_name(f'{original.stem}_mixed_alg{current_algorithm}.msh')))
+                gmsh.model.mesh.clear()
+                gmsh.option.setNumber('Mesh.Algorithm',next_algorithm)
+                gmsh.model.mesh.generate(1)
+                gmsh.model.mesh.generate(2)
+                current_algorithm=next_algorithm
         filename = Path(self.mesh_file)
         if filename.suffix.lower() != ".msh":
             filename = filename.with_suffix(".msh")

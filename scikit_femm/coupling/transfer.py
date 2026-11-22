@@ -1,8 +1,8 @@
 """Existing nodal/P0 volume-field transfer; sampling is not a mortar interface.
 
 The optional nearest-element fallback is legacy volume sampling and is not
-conservative by itself. TEAM36's explicit global power correction remains in
-the benchmark coupler. No new interpolation algorithm is introduced here.
+conservative by itself. Conservative multiphysics applications should
+use an explicit overlap or projection operator instead.
 """
 from dataclasses import dataclass
 from typing import Optional

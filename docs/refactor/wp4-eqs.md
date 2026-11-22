@@ -63,9 +63,6 @@ axisymmetric geometries for P1/P2 and Q1/Q2 where applicable.
 * [MIT, section 7.8](https://web.mit.edu/6.013_book/www/chapter7/7.8.html):
   inhomogeneous conductors, interface charge and conduction/capacitive coupling.
 
-No magnetic or thermal weak form, benchmark table, moving-interface method or
-WP7 mesh algorithm is changed by this completion milestone.
-
 ## Executed validation and migration
 
 The extracted conductor solver first passed all 55 stationary electrostatic

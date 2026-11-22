@@ -93,45 +93,7 @@ real-block reduced Jacobian (`problem.residual_jacobian(z, free=..., residual=..
 History trial mutations are isolated and rolled back; successful time steps
 commit exactly once. An impatient solver may no longer silently accept failure.
 
-## TEAM36 stopping-rule correction
-
-The old update-only baseline at precision 1e-4 was 14.4021249733 K temperature
-rise and 120841288.0887 W/m³ maximum mapped heat source. Replaying the old
-solver from Git reproduced these values. They remain historical observations,
-not an analytical benchmark target. A first study tightened only EM to 1e-8
-and left heat at 1e-4: 14.4194840926 K. Tightening **both** steps on the same
-mesh gives:
-
-| Precision | Rise [K] | Maximum heat source [W/m³] |
-|---:|---:|---:|
-| 1e-7 | 14.4536213213 | 120842655.4497 |
-| 1e-9 | 14.4536883434 | 120842771.0259 |
-| 1e-11 | 14.4536888779 | 120842771.9780 |
-
-The final difference is 5.35e-7 K and 7.88e-9 relative in heat source.
-The test now checks tolerance convergence (decreasing changes by >10 and
-<1e-5 K / <1e-6 relative final changes), rather than freezing an unconverged
-iteration. No benchmark material, table, mesh policy or weak form changed.
-The published induced-energy target remains **2.48e7 J**. This is a reduced
-one-second smoke case, not the full TEAM36 benchmark validation in WP7.
-
 ## File migration record
-
-* `.gitignore`: excludes task environments, distributions and coverage caches.
-* `solvers/nonlinear.py` (new): row-scaled residual, complex real blocks,
-  central-difference tangent; cubic analytical derivative tests.
-* `solvers/linear.py`: direct/GMRES/MINRES with constraints and failure checks;
-  complex nonsymmetric and real indefinite tests.
-* `solvers/solver.py`: Picard/Newton/hybrid, residual gates, backtracking,
-  full circuit iterates, transactional state and step reports; finite grids,
-  initial-vector and control validation. Physics remains problem-owned.
-* `physics/magnetic/problem.py`: optional runtime preparation hook promotes
-  forms when a solver frequency activates complex mass after a DC definition;
-  tested against nonzero imaginary mass/field, without modifying its forms.
-* `tests/test_solvers.py` (new): algebraic and physical cases, constraints,
-  history, Curie temperatures, conductivity, nonlinear BE and circuit equations.
-* `tests/test_baseline.py`: retains legacy TEAM36 observations and adds the
-  measured tolerance study; all other original assertions remain unchanged.
 
 Remaining limits: numerical tangent storage/assembly cost is unsuitable for
 large meshes; no Newton history law without a validated trial tangent; legacy

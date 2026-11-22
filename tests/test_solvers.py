@@ -14,7 +14,6 @@ from scikit_femm.solvers.linear import solve_linear_system
 from scikit_femm.solvers.nonlinear import numerical_tangent, real_blocks, from_real_blocks
 from scikit_femm.physics.magnetic import (
     MagneticProblem, MagneticMaterial, LosslessBHCurveModel, MagneticDirichletModel,
-    Team36TemperatureMagneticModel,
 )
 from scikit_femm.physics.thermal import (
     HeatProblem, HeatMaterial, TemperatureDependentThermalModel, HeatDirichletModel,
@@ -193,23 +192,6 @@ def test_temperature_dependent_conduction_and_capacity(method, record_property):
     record_property('report', str(s.step_reports[-1]))
 
 
-@pytest.mark.parametrize('temperature', [750., 770., 790.])
-@pytest.mark.parametrize('method', ['picard', 'newton', 'hybrid'])
-def test_curie_model_external_temperature_and_conductivity(temperature, method):
-    from scikit_femm.benchmarks.team36 import (
-        TEAM36_H_TABLE, TEAM36_MU20_TABLE, steel_sigma_from_temperature_c,
-    )
-    p = magnetic_case()
-    model = Team36TemperatureMagneticModel(TEAM36_H_TABLE, TEAM36_MU20_TABLE)
-    p.materials['solid'].constitutive_model = model
-    p.materials['solid'].Sigma = float(steel_sigma_from_temperature_c(temperature))
-    p.materials['solid'].J = 1000
-    p.fields['T'] = temperature
-    s = Solver(p, nonlinear_method=method, relaxation=.5, max_iter=200)
-    s.solve()
-    assert s.converged and s.residual_history[-1] < p.precision
-    assert p.fields['T'] == temperature
-    assert p.material_runtime['solid']['Sigma'] == pytest.approx(float(steel_sigma_from_temperature_c(temperature)))
 
 
 @pytest.mark.parametrize('method', ['picard', 'newton', 'hybrid'])

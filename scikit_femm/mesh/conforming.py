@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from scipy.sparse import csr_matrix, diags
-from skfem import InteriorFacetBasis
+from skfem import InteriorFacetBasis,FacetBasis
 from skfem.element import ElementH1
 
 from .interface import (
@@ -37,6 +37,21 @@ class _StraightFacetMapping:
         if tind is None or np.shape(x)[1]!=len(self._facets):
             raise InterfaceError('Straight facet inverse requires its bound facets and adjacent cells.')
         return _straight_facet_reference(self._mesh,self._element,self._facets,tind,x)
+
+
+def straight_facet_basis(mesh,element,*,facets=None,**kwargs):
+    """Native boundary integration with an exact chart on straight quad edges.
+
+    Curved geometry and explicit user mappings retain the native constructor.
+    This changes only inversion of known edge points, not quadrature, normals,
+    gradients, material laws or weak forms.
+    """
+    if (mesh.dim()==2 and mesh.t.shape[0]==4 and mesh.elem().facet_dofs==0
+            and 'mapping' not in kwargs):
+        selected=mesh.boundary_facets() if facets is None else mesh.normalize_facets(facets)
+        mapping=_StraightFacetMapping(mesh.mapping(),mesh,element,selected)
+        return FacetBasis(mesh,element,facets=selected,mapping=mapping,**kwargs)
+    return FacetBasis(mesh,element,facets=facets,**kwargs)
 
 
 @dataclass(frozen=True)

@@ -1,7 +1,8 @@
 """Sparse thermal P0-temperature chain rules, including nonlinear boundaries."""
 import numpy as np
 from scipy.sparse import csr_matrix
-from skfem import Basis, FacetBasis
+from skfem import Basis
+from ...mesh.conforming import straight_facet_basis as FacetBasis
 
 from ...solvers.tangents import element_matrix, scatter_local
 

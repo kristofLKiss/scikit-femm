@@ -122,10 +122,6 @@ Reproduce the quarter geometry, multiply charge by four, refine independently
 and compare within 2%: the published default-mesh value is an approximate
 reference, not an exact solution or a matching-mesh/binary comparison.
 
-Record all tolerances, errors, wall time, full regression and per-file changes.
-Existing magnetic/thermal/circuit formulations, MeshPolicy and TEAM36 data stay
-unchanged. All commits are local; reference repositories remain read-only.
-
 ## Actual API and workflow
 
 ```python
@@ -230,10 +226,3 @@ conductivity, EQS frequency/time, polarization/remanence models, open-boundary
 transformations, periodic electrostatic conditions, curved/high-order mesh
 geometry and electrostatic force/torque need separate derivation/validation.
 No arbitrary radius regularization appears in electrostatic assembly.
-
-The generic scalar probes/weights moved from post.fields into post.scalar;
-old helper imports remain available and the magnetic curl is unchanged.
-No old constructor, tracked source file or benchmark input was removed. The
-old broad mesh facade is reused for CAD only; its magnetic/thermal/time code
-is unchanged. No large-scale performance/memory benchmark or full TEAM36 run
-is claimed. All 18 file changes and remaining risks are listed in `audit.md`.

@@ -9,13 +9,11 @@ from scikit_femm.solvers import Solver
 from scikit_femm.solvers.nonlinear import real_blocks
 from scikit_femm.physics.magnetic import (
     MagneticProblem, MagneticMaterial, MagneticDirichletModel, LosslessBHCurveModel,
-    LinearOrientedModel, FEMMNonlinearHysteresisBHModel, Team36TemperatureMagneticModel,
+    LinearOrientedModel, FEMMNonlinearHysteresisBHModel,
 )
 from scikit_femm.physics.magnetic.materials import MagneticConstitutiveModel
 from scikit_femm.physics.thermal import HeatProblem, HeatMaterial, TemperatureDependentThermalModel
 from scikit_femm.physics.thermal.boundaries import HeatConvectionRadiationModel, HeatRadiationModel
-from scikit_femm.benchmarks.team36_model import Team36PaperModelA, Team36PaperModelB, Team36PaperThermalModel, SurfaceLoss
-from scikit_femm.benchmarks.team36 import TEAM36_H_TABLE, TEAM36_MU20_TABLE
 
 
 FAMILIES = [(MeshTri, ElementTriP1()), (MeshTri, ElementTriP2()),
@@ -72,15 +70,13 @@ class TensorLaw(MagneticConstitutiveModel):
 
 @pytest.mark.parametrize('family', FAMILIES)
 @pytest.mark.parametrize('geomtype', ['planar', 'axi'])
-@pytest.mark.parametrize('kind', ['bh', 'paper-a', 'paper-b', 'legacy', 'tensor', 'oriented', 'hysteretic'])
+@pytest.mark.parametrize('kind', ['bh', 'tensor', 'oriented', 'hysteretic'])
 def test_magnetic_sparse_jacobian_direction(family, geomtype, kind):
     mesh, element = mesh_basis(family)
     problem = MagneticProblem()
     problem.define_problem(3/(2*np.pi), LengthUnit.METERS, geomtype, precision=1e-9)
     problem.skmesh, problem.elemtype = mesh, element
     models = dict(bh=LosslessBHCurveModel([0, .3, 1, 3], [0, .06, .4, 4]),
-        **{'paper-a': Team36PaperModelA(), 'paper-b': Team36PaperModelB()},
-        legacy=Team36TemperatureMagneticModel(TEAM36_H_TABLE, TEAM36_MU20_TABLE),
         tensor=TensorLaw(), oriented=LinearOrientedModel(2, 3, 37),
         hysteretic=FEMMNonlinearHysteresisBHModel([0, .3, 1, 3], [0, .06, .4, 4], phi_hmax=20))
     problem.materials = {'solid': MagneticMaterial('solid', constitutive_model=models[kind], Sigma=.4, J=1)}
@@ -93,29 +89,19 @@ def test_magnetic_sparse_jacobian_direction(family, geomtype, kind):
 
 @pytest.mark.parametrize('family', FAMILIES)
 @pytest.mark.parametrize('geomtype', ['planar', 'axi'])
-@pytest.mark.parametrize('kind', ['tables', 'paper'])
-def test_thermal_sparse_be_and_boundary_jacobian(family, geomtype, kind):
+def test_thermal_sparse_be_and_boundary_jacobian(family, geomtype):
     mesh, element = mesh_basis(family)
-    model = (Team36PaperThermalModel() if kind == 'paper' else
-        TemperatureDependentThermalModel(Tax_lambda=[0, 500, 1200], lambdaval=[10, 20, 15],
-            Tax_cp=[0, 500, 1200], cpval=[400, 800, 700], rho=7850, temperature_unit='K'))
+    model = TemperatureDependentThermalModel(Tax_lambda=[0, 500, 1200], lambdaval=[10, 20, 15],
+            Tax_cp=[0, 500, 1200], cpval=[400, 800, 700], rho=7850, temperature_unit='K')
     problem = HeatProblem(skmesh=mesh, elemtype=element, geomtype=geomtype,
         materials={'solid': HeatMaterial('solid', constitutive_model=model, q=2e4)},
-        boundaries={'outer': Boundary('outer', SurfaceLoss(70))})
+        boundaries={'outer': Boundary('outer', HeatConvectionRadiationModel(h=7, emissivity=.8, Tinf=343.15, Tlin0=293.15))})
+    problem.fields['problem_type'] = geomtype
     b = Basis(mesh, element)
     value = 650+20*b.doflocs[0]/.03+40*b.doflocs[1]/.02
     check_direction(Solver(problem, times=[0, .3]), value, previous=value-8, transient=True)
 
 
-@pytest.mark.parametrize('kind', ['a', 'b'])
-def test_paper_analytic_reluctivity_derivative_including_low_field(kind):
-    model = Team36PaperModelA() if kind == 'a' else Team36PaperModelB()
-    b = np.array([1e-7, .01, .3, 1., 2., 4.])
-    t = np.array([20, 700, 750, 770, 780, 900])+273.15
-    h = np.maximum(b*1e-4, 1e-9)
-    expected = (model.reluctivity(n_elements=6, Bmag=b+h, T=t)-model.reluctivity(n_elements=6, Bmag=b-h, T=t))/(2*h)
-    actual = model.reluctivity_derivative(n_elements=6, Bmag=b, T=t)
-    np.testing.assert_allclose(actual, expected, rtol=3e-4, atol=1e-3)
 
 
 def test_real_transient_magnetic_circuit_jacobian():
@@ -211,15 +197,6 @@ def test_newton_potential_neumann_gauge_and_electric_rc_transient():
     assert all(v.nonlinear_report['iterations'] == 1 for v in newton.steps)
 
 
-@pytest.mark.parametrize('temperature',[293.15,1023.15,1043.15,1173.15])
-def test_paper_strong_field_derivative(temperature):
-    law=Team36PaperModelA()
-    b=np.array([.01,.5,1.,1.5,2.,2.5,3.,10.]);t=np.full(len(b),temperature)
-    h=1e-5
-    actual=law.reluctivity_derivative(n_elements=len(b),Bmag=b,T=t)
-    expected=(law.reluctivity(n_elements=len(b),Bmag=b+h,T=t)-
-              law.reluctivity(n_elements=len(b),Bmag=b-h,T=t))/(2*h)
-    np.testing.assert_allclose(actual,expected,rtol=2e-6,atol=1e-5)
 
 
 def test_affine_newton_validates_inputs_and_keeps_complex_seed():
@@ -255,7 +232,7 @@ def test_zero_field_and_mesh_identity_invalidate_local_tangent_cache():
     mesh,element=mesh_basis(FAMILIES[3])
     p=MagneticProblem();p.define_problem(2,LengthUnit.METERS,'axi')
     p.skmesh,p.elemtype=mesh,element
-    p.materials={'solid':MagneticMaterial('solid',constitutive_model=Team36PaperModelA(),Sigma=1)}
+    p.materials={'solid':MagneticMaterial('solid',constitutive_model=LosslessBHCurveModel([0, .3, 1, 3], [0, .06, .4, 4]),Sigma=1)}
     p.fields['T']=293.15
     check_direction(Solver(p),np.zeros(Basis(mesh,element).N,dtype=complex))
     old=p._jacobian_element_cache
