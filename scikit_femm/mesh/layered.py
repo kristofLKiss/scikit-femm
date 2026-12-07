@@ -84,6 +84,13 @@ class LayeredQuadGrid:
             result[selected]=cells[left]
         return result
 
+    def trace(self,z):
+        """Native cells and radial intervals on a horizontal cut."""
+        k=np.clip(np.searchsorted(self.z,z,side='right')-1,0,len(self.layers)-1)
+        cells=self.layers[k]
+        f=(z-self.z[k])/(self.z[k+1]-self.z[k])
+        return cells,(1-f)*self.r0[cells]+f*self.r3[cells],(1-f)*self.r1[cells]+f*self.r2[cells]
+
     def operators(self,points,*,cells=None,gradients=True):
         points=np.asarray(points,dtype=float)
         cells=self.cell_indices(points) if cells is None else np.asarray(cells,dtype=int)
@@ -168,3 +175,34 @@ def overlay_quadrature(old,new,gauss_points):
                     if determinant<=tolerance**2:continue
                     points=a[:,None]+(b-a)[:,None]*s.ravel()+(c-a)[:,None]*((1-s)*t).ravel()
                     yield source,int(nc[k]),points,determinant*weights.ravel()
+
+
+def rectangular_target_overlay(source,target,gauss_points=4):
+    """Convex source quads against a rectangular tensor target.
+
+    Target tensor slots restrict polygon clipping to overlapping bounding
+    boxes. Integration still uses exact polygon intersections, including
+    the non-horizontal transition edges of an adaptive quad strip.
+    """
+    from .remap import RectangularGrid
+    grid=RectangularGrid(target)
+    axes=grid.axes;nx=len(axes[0])-1
+    tolerance=grid.tolerance
+    q,w=np.polynomial.legendre.leggauss(gauss_points);q=(q+1)/2;w=w/2
+    s,t=np.meshgrid(q,q,indexing='ij');weights=np.outer(w,w)*(1-s)
+    for cell,poly in enumerate(source.mesh.p[:,source.mesh.t].transpose(2,1,0)):
+        area=np.sum(poly[:,0]*np.roll(poly[:,1],-1)-poly[:,1]*np.roll(poly[:,0],-1))
+        if area<0:poly=poly[::-1]
+        lo,hi=poly.min(axis=0),poly.max(axis=0)
+        lower=[max(0,np.searchsorted(a,lo[i]+tolerance,side='right')-1) for i,a in enumerate(axes)]
+        upper=[min(len(a)-2,np.searchsorted(a,hi[i]-tolerance,side='left')-1) for i,a in enumerate(axes)]
+        for iy in range(lower[1],upper[1]+1):
+            for ix in range(lower[0],upper[0]+1):
+                x0,x1=axes[0][ix:ix+2];y0,y1=axes[1][iy:iy+2]
+                clipped=_clip(poly,np.array([[x0,y0],[x1,y0],[x1,y1],[x0,y1]]),tolerance)
+                for j in range(1,len(clipped)-1):
+                    a,b,c=clipped[0],clipped[j],clipped[j+1]
+                    determinant=abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))
+                    if determinant<=tolerance**2:continue
+                    points=a[:,None]+(b-a)[:,None]*s.ravel()+(c-a)[:,None]*((1-s)*t).ravel()
+                    yield cell,int(grid.cells[ix+nx*iy]),points,determinant*weights.ravel()

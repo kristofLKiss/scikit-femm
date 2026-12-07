@@ -1,14 +1,16 @@
-"""Material-owned controls for Gmsh element sizes and structured surfaces."""
+"""Material-owned seed settings and state-dependent element-size targets."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from math import isfinite
-from typing import Protocol, runtime_checkable
+from typing import Mapping, Protocol, runtime_checkable
+
+import numpy as np
 
 
 class MeshPolicyError(ValueError):
-    """Raised when material mesh policies cannot produce a conforming mesh."""
+    """Raised for invalid material mesh settings or directional targets."""
 
 
 @dataclass(frozen=True)
@@ -101,6 +103,56 @@ class MeshPolicy(Protocol):
 
 
 @dataclass(frozen=True)
+class MeshState:
+    """Sampled accepted state supplied to a material's adaptive mesh policy.
+
+    ``points`` has shape (dimension, samples), in model length units. Named
+    ``fields`` contain values at those points (for example T, Bmag or mu_r);
+    their names and tensor shapes are agreed by the caller and the policy.
+    ``time`` is optional and uses the caller's time unit. Arrays are borrowed:
+    policies must treat them as read-only. No solver or Gmsh object is needed.
+    """
+
+    points: np.ndarray
+    fields: Mapping[str, object] = field(default_factory=dict)
+    time: float | None = None
+
+    def __post_init__(self):
+        points = np.asarray(self.points, dtype=float)
+        if points.ndim != 2 or not all(points.shape) or not np.all(np.isfinite(points)):
+            raise MeshPolicyError("MeshState points must be a nonempty finite (dimension, samples) array.")
+        object.__setattr__(self, "points", points)
+
+
+@dataclass(frozen=True)
+class MeshSizeTargets:
+    """Axis-aligned full element widths, with the same shape as state.points.
+
+    Targets are backend-independent requests, not a conforming mesh or an
+    error estimate. A coordinator handles topology, rounding and remeshing.
+    Optional diagnostics describe the policy's bands/fronts or other monitors.
+    These are element widths, not distances between high-order FE nodes.
+    """
+
+    element_sizes: np.ndarray
+    diagnostics: Mapping[str, object] = field(default_factory=dict)
+
+
+@runtime_checkable
+class StatefulMeshPolicy(MeshPolicy, Protocol):
+    """Optional extension; existing resolve-only policies remain valid.
+
+    Evaluation is explicitly invoked by the adaptive coordinator, never by
+    Newton coefficient updates or the static Gmsh backend. The same object
+    supplies seed settings through resolve() and physical targets through
+    evaluate(). Neither method may alter the accepted solution.
+    """
+
+    def evaluate(self, state: MeshState) -> MeshSizeTargets:
+        """Return directional element sizes for the supplied accepted state."""
+
+
+@dataclass(frozen=True)
 class ConstantMeshPolicy:
     """Constant material size with optional local refinement or structure."""
 
@@ -153,3 +205,24 @@ def resolve_mesh_policy(material) -> ResolvedMeshPolicy:
             "expected ResolvedMeshPolicy."
         )
     return resolved
+
+
+def evaluate_mesh_policy(material, state: MeshState) -> MeshSizeTargets:
+    """Evaluate material-owned size targets without constructing a mesh.
+
+    Resolve-only policies fall back to their constant regional mesh_size,
+    isotropically. Their static boxes/structured settings are still consumed
+    separately by the Gmsh backend; this fallback does not sample those fields.
+    """
+    policy = getattr(material, "mesh_policy", None)
+    if isinstance(policy, StatefulMeshPolicy):
+        targets = policy.evaluate(state)
+    else:
+        size = resolve_mesh_policy(material).mesh_size
+        targets = MeshSizeTargets(np.full(state.points.shape, size))
+    if not isinstance(targets, MeshSizeTargets):
+        raise MeshPolicyError("Stateful mesh policies must return MeshSizeTargets.")
+    sizes = np.asarray(targets.element_sizes, dtype=float)
+    if sizes.shape != state.points.shape or not np.all(np.isfinite(sizes) & (sizes > 0)):
+        raise MeshPolicyError("Mesh size targets must be positive, finite and match state.points.")
+    return replace(targets, element_sizes=sizes)

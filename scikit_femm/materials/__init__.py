@@ -8,9 +8,13 @@ from .mesh_policy import (
     GradedMeshPolicy,
     MeshPolicy,
     MeshPolicyError,
+    MeshState,
+    MeshSizeTargets,
+    StatefulMeshPolicy,
     ResolvedMeshPolicy,
     StructuredMeshPolicy,
     resolve_mesh_policy,
+    evaluate_mesh_policy,
 )
 
 __all__ = [
@@ -20,7 +24,11 @@ __all__ = [
     "GradedMeshPolicy",
     "MeshPolicy",
     "MeshPolicyError",
+    "MeshState",
+    "MeshSizeTargets",
+    "StatefulMeshPolicy",
     "ResolvedMeshPolicy",
     "StructuredMeshPolicy",
     "resolve_mesh_policy",
+    "evaluate_mesh_policy",
 ]
