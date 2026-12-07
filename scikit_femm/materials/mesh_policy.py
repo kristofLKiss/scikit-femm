@@ -76,6 +76,7 @@ class ResolvedMeshPolicy:
     prefer_structured: bool = False
     structured: StructuredMeshPolicy | None = None
     growth_rate: float | None = None
+    regions: tuple[MeshRegion, ...] = ()
 
     def __post_init__(self):
         if not isfinite(self.mesh_size) or self.mesh_size <= 0.0:
@@ -88,6 +89,38 @@ class ResolvedMeshPolicy:
             not isfinite(self.growth_rate) or self.growth_rate <= 0
         ):
             raise MeshPolicyError("growth_rate must be positive and finite.")
+
+    def at(self, point) -> ResolvedMeshPolicy:
+        """Select seed settings at a point in model coordinates."""
+        x, y = point
+        for region in self.regions:
+            x0, y0, x1, y1 = region.bounds
+            if x0 <= x <= x1 and y0 <= y <= y1:
+                return region.settings
+        return self
+
+
+@dataclass(frozen=True)
+class MeshRegion:
+    """A rectangular seed region inside one physical material.
+
+    Regions describe meshing geometry and per-face structured settings, never material
+    names or constitutive interfaces. Regions supplied by one policy must
+    tile a rectangle. The backend creates their internal cuts and face labels
+    while keeping one material object and one physical group.
+    The settings select edge counts and their fallback seed size. Background
+    size fields and exterior growth remain properties of the parent policy.
+    """
+
+    bounds: tuple[float, float, float, float]
+    settings: ResolvedMeshPolicy
+
+    def __post_init__(self):
+        x0, y0, x1, y1 = self.bounds
+        if not all(isfinite(v) for v in self.bounds) or x1 <= x0 or y1 <= y0:
+            raise MeshPolicyError("MeshRegion bounds must describe a finite positive-area rectangle.")
+        if self.settings.regions:
+            raise MeshPolicyError("MeshRegion settings cannot contain nested seed regions.")
 
 
 @runtime_checkable
@@ -161,6 +194,7 @@ class ConstantMeshPolicy:
     refinements: tuple[BoxRefinement, ...] = ()
     prefer_structured: bool = False
     structured: StructuredMeshPolicy | None = None
+    regions: tuple[MeshRegion, ...] = field(default=(), kw_only=True)
 
     def resolve(self, legacy_mesh_size: float) -> ResolvedMeshPolicy:
         size = float(legacy_mesh_size if self.mesh_size is None else self.mesh_size)
@@ -170,6 +204,7 @@ class ConstantMeshPolicy:
             refinements=tuple(self.refinements),
             prefer_structured=bool(self.prefer_structured),
             structured=self.structured,
+            regions=tuple(self.regions),
         )
 
 
@@ -189,7 +224,7 @@ class GradedMeshPolicy(ConstantMeshPolicy):
         return replace(super().resolve(legacy_mesh_size), growth_rate=float(self.growth_rate))
 
 
-def resolve_mesh_policy(material) -> ResolvedMeshPolicy:
+def resolve_mesh_policy(material, *, point=None) -> ResolvedMeshPolicy:
     """Resolve a material's optional policy, preserving the legacy default."""
     policy = getattr(material, "mesh_policy", None)
     if policy is None:
@@ -204,7 +239,7 @@ def resolve_mesh_policy(material) -> ResolvedMeshPolicy:
             f"Material '{material.material_name}' mesh policy returned {type(resolved).__name__}; "
             "expected ResolvedMeshPolicy."
         )
-    return resolved
+    return resolved if point is None else resolved.at(point)
 
 
 def evaluate_mesh_policy(material, state: MeshState) -> MeshSizeTargets:

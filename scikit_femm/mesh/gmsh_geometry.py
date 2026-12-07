@@ -22,6 +22,7 @@ class GmshGeometryMixin:
         The default retains the historical automatic bounding box behavior.
         """
         self._enclosing_bounds = None
+        self._policy_regions_prepared = False
         if enclosing_bounds is not None:
             bounds = tuple(float(value)*self.unit for value in enclosing_bounds)
             if (len(bounds) != 4 or not all(isfinite(value) for value in bounds)
@@ -49,6 +50,8 @@ class GmshGeometryMixin:
         Create faces from existing segments and arc segments using gmsh bounding box and fragment API calls
         """
         if self.gmsh_initialised:
+            from .policy_regions import prepare_policy_regions
+            prepare_policy_regions(self)
             edges = gmsh.model.getEntities(1)
             xmin = ymin  = float('inf')
             xmax = ymax = float('-inf')

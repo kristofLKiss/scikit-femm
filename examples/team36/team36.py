@@ -28,6 +28,9 @@ samples accepted fields, reconciles targets into a conforming mesh, and
 transfers the magnetic initial guess. Remeshing and checkpoint loading
 reattach the recorded policy controls. The generic state/target interface
 is imported from scikit_femm.materials; the TEAM36 physical rule stays here.
+There is one physical steel material, "billet", and one user material label.
+Any rectangular seed subdivisions are described by that policy and created
+internally by the mesh backend, without cold/skin/hot material definitions.
 
 The physical model follows the far-air 300 s study: RMS 3500 A, 2 kHz;
 1.44 x 2.60 m air half-domain; fixed 6000-cell thermal mesh; 20 damped
@@ -88,9 +91,11 @@ from scikit_femm.materials import (
     StructuredMeshPolicy,
     MeshState,
     MeshSizeTargets,
+    MeshRegion,
+    ResolvedMeshPolicy,
+    BoxRefinement,
     evaluate_mesh_policy,
 )
-from scikit_femm.mesh import build_conforming_interface, InterfaceMetric
 from scikit_femm.mesh.layered import LayeredQuadGrid, overlay_quadrature, rectangular_target_overlay
 from scikit_femm.mesh.sampling import NativeQuadSampler
 from scikit_femm.mesh.quad_strip import quad_strip_mesh
@@ -118,7 +123,7 @@ from scikit_femm.solvers.assembly import CellCoefficientForm
 from scikit_femm.solvers.recycling import RecycledLUSolver
 
 MU0 = 4 * np.pi * 1e-7
-BILLET_NAMES = ("billet_core", "billet_skin", "billet_end_core", "billet_end_skin")
+BILLET_NAMES = ("billet",)
 OBSERVATIONS = (
     0.0,
     1.0,
@@ -201,25 +206,6 @@ class Team36Parameters:
         w, h, t = (self.turn_radial_width_m, self.turn_axial_length_m, self.turn_wall_m)
         return w * h - (w - 2 * t) * (h - 2 * t)
 
-    @property
-    def patches(self):
-        r, z = (
-            self.radius_m - self.skin_width_m,
-            self.half_length_m - self.end_width_m,
-        )
-        return dict(
-            zip(
-                BILLET_NAMES,
-                [
-                    (0.0, 0.0, r, z),
-                    (r, 0.0, self.radius_m, z),
-                    (0.0, z, r, self.half_length_m),
-                    (r, z, self.radius_m, self.half_length_m),
-                ],
-            )
-        )
-
-
 @dataclass(frozen=True)
 class CurieMeshControls:
     """Radial EM size targets; axial spacing is set independently above.
@@ -282,7 +268,7 @@ def mesh_configuration(profile="baseline"):
 
 @dataclass(frozen=True)
 class CurieMeshPlan:
-    patches: tuple
+    seed_regions: tuple
     transition_bounds_m: tuple | None
     required_bounds_m: tuple | None
     reason: str
@@ -294,7 +280,7 @@ class CurieMeshPlan:
     @property
     def signature(self):
         return (
-            tuple(((p.name, p.bounds, p.dr_m, p.dz_m, p.phase) for p in self.patches)),
+            self.seed_regions,
             self.row_z,
             self.row_r,
             self.local_z,
@@ -302,23 +288,18 @@ class CurieMeshPlan:
         )
 
 
-def _patches(p, bands):
-    patches = []
-    for label, r0, r1, dr, phase in bands:
-        for end, z0, z1, dz in (
-            (False, 0.0, p.half_length_m - p.end_width_m, p.bulk_dz_m),
-            (True, p.half_length_m - p.end_width_m, p.half_length_m, p.end_dz_m),
+def _seed_regions(p, bands):
+    """Backend-only rectangular layout, owned by the steel mesh policy."""
+    regions = []
+    for r0, r1, dr in bands:
+        for z0, z1, dz in (
+            (0.0, p.half_length_m - p.end_width_m, p.bulk_dz_m),
+            (p.half_length_m - p.end_width_m, p.half_length_m, p.end_dz_m),
         ):
-            patches.append(
-                BilletPatch(
-                    "billet_" + label + ("_end" if end else ""),
-                    (float(r0), z0, float(r1), z1),
-                    float(dr),
-                    dz,
-                    phase,
-                )
-            )
-    return tuple(patches)
+            bounds = (float(r0), z0, float(r1), z1)
+            settings = seed_mesh_policy(p, bounds, radial_size=dr, axial_size=dz)
+            regions.append(MeshRegion(bounds, settings.resolve(p.bulk_dz_m)))
+    return tuple(regions)
 
 
 # ============================================================================
@@ -1152,18 +1133,6 @@ class Team36Setup:
     conductivity: object = conductivity
     cp_primitive: object = None
     billet_names: tuple = BILLET_NAMES
-    patch_layout: tuple = ()
-
-
-@dataclass(frozen=True)
-class BilletPatch:
-    """A mesh region of the same steel, never a phase-specific material law."""
-
-    name: str
-    bounds: tuple
-    dr_m: float
-    dz_m: float
-    phase: str = "cold"
 
 
 def _rectangle(geometry, bounds):
@@ -1190,9 +1159,10 @@ class CurieMeshPolicy:
     constitutive_model: object
     conductivity: object
     seed_policy: object = ConstantMeshPolicy()
+    seed_regions: tuple = ()
 
     def resolve(self, legacy_mesh_size):
-        return self.seed_policy.resolve(legacy_mesh_size)
+        return replace(self.seed_policy.resolve(legacy_mesh_size), regions=self.seed_regions)
 
     def _active_controls(self, temperature):
         """Retain the conservative cold rule until this trace reaches Curie."""
@@ -1295,11 +1265,22 @@ class CurieMeshPolicy:
         a = max(0.0, p.radius_m - 2 * wide)
         bands = []
         if a > 0:
-            bands.append(("core", 0.0, a, c.cold_dr_m, "core"))
-        bands.append(("skin", a, p.radius_m, fine, "penetration"))
+            bands.append((0.0, a, c.cold_dr_m))
+        bands.append((a, p.radius_m, fine))
         return CurieMeshPlan(
-            _patches(p, bands), (a, p.radius_m), (a, p.radius_m), "cold T0 skin seed"
+            _seed_regions(p, bands), (a, p.radius_m), (a, p.radius_m), "cold T0 skin seed"
         )
+
+
+def steel_mesh_policy(p, controls=None):
+    """The single steel law and its complete mesh rule, including seed layout."""
+    policy = GradedMeshPolicy if p.mesh_sizing == "graded" else ConstantMeshPolicy
+    extra = dict(growth_rate=p.mesh_growth_rate) if p.mesh_sizing == "graded" else {}
+    return CurieMeshPolicy(
+        p, CurieMeshControls() if controls is None else controls,
+        Team36PaperModelA(C=p.model_c, Tc=p.curie_c), conductivity,
+        policy(mesh_size=p.bulk_dz_m, halo_factor=3, **extra),
+    )
 
 
 def seed_mesh_policy(p, bounds, *, radial_size=None, axial_size=None):
@@ -1330,27 +1311,21 @@ def seed_mesh_policy(p, bounds, *, radial_size=None, axial_size=None):
 
 
 def build_team36(params=None, *, output_directory=".", verbose=0,
-                 billet_patches=None, mesh_controls=None):
-    """Build geometry and attach a stateful policy to every steel mesh region.
-
-    mesh_controls selects the physical sizing rule as well as coordinator
-    settings. Remesh/restart callers pass the accepted state's controls;
-    omitting it uses the baseline CurieMeshControls.
-    """
-    p = params or Team36Parameters()
-    controls = mesh_controls if mesh_controls is not None else CurieMeshControls()
-    layout = () if billet_patches is None else tuple(billet_patches)
-    patches = {v.name: v.bounds for v in layout} if layout else p.patches
-    custom = {v.name: v for v in layout}
-    billet_names = tuple(patches)
+                 mesh_policy=None):
+    """One physical billet material; all seed subdivision comes from its policy."""
+    p = params if params is not None else (
+        Team36Parameters() if mesh_policy is None else mesh_policy.parameters
+    )
+    steel_policy = mesh_policy if mesh_policy is not None else steel_mesh_policy(p)
+    if not steel_policy.seed_regions:
+        plan = steel_policy.initial_plan(p.initial_temperature_c)
+        steel_policy = replace(steel_policy, seed_regions=plan.seed_regions)
+    billet_names = BILLET_NAMES
     sigma, primitive, thermal_type = (
-        conductivity,
+        steel_policy.conductivity,
         cp_primitive,
         ExtendedPaperThermalModel,
     )
-
-    def magnetic_model():
-        return Team36PaperModelA(C=p.model_c, Tc=p.curie_c)
 
     policy = GradedMeshPolicy if p.mesh_sizing == "graded" else ConstantMeshPolicy
     extra = dict(growth_rate=p.mesh_growth_rate) if p.mesh_sizing == "graded" else {}
@@ -1358,22 +1333,12 @@ def build_team36(params=None, *, output_directory=".", verbose=0,
     destination.mkdir(parents=True, exist_ok=True)
     geometry, boxes = (Geometry(), [])
     far = _rectangle(geometry, (0, 0, p.air_radius_m, p.air_height_m))
-    r, z = (p.radius_m - p.skin_width_m, p.half_length_m - p.end_width_m)
-    edges = [
+    # Only the physical billet boundary belongs to the problem geometry.
+    # Internal seed cuts are created by the backend from material.mesh_policy.
+    for a, b in (
         ((0, p.half_length_m), (p.radius_m, p.half_length_m)),
         ((p.radius_m, 0), (p.radius_m, p.half_length_m)),
-        ((r, 0), (r, p.half_length_m)),
-        ((0, z), (p.radius_m, z)),
-    ]
-    if layout:
-        xs = sorted({v.bounds[0] for v in layout if v.bounds[0] > 0})
-        zs = sorted({v.bounds[1] for v in layout if v.bounds[1] > 0})
-        edges = (
-            edges[:2]
-            + [((x, 0), (x, p.half_length_m)) for x in xs]
-            + [((0, y), (p.radius_m, y)) for y in zs]
-        )
-    for a, b in edges:
+    ):
         geometry.add_line(Line(Node(*a), Node(*b)))
     copper_labels, air_labels = ([], [])
     for i in range(p.half_turns):
@@ -1415,28 +1380,15 @@ def build_team36(params=None, *, output_directory=".", verbose=0,
         em.add_boundary(a0)
         for line in (far[1], far[2], far[3]):
             em.set_boundary_definition_segment(line.selection_point(), a0)
-        # Labels split the mesh only. All patches use the same steel law;
-        # "cold" and "hot" are mesh descriptions, not separate materials.
-        for name, bounds in patches.items():
-            sizing = (
-                {}
-                if name not in custom
-                else dict(radial_size=custom[name].dr_m, axial_size=custom[name].dz_m)
-            )
-            law = magnetic_model()
-            mat = MagneticMaterial(
-                material_name=name,
-                constitutive_model=law,
-                Sigma=float(sigma(p.initial_temperature_c + 273.15)),
-                mesh_size=p.bulk_dz_m,
-                mesh_policy=CurieMeshPolicy(
-                    p, controls, law, sigma, seed_mesh_policy(p, bounds, **sizing)
-                ),
-            )
-            em.add_material(mat)
-            em.define_block_label(
-                Node((bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2), mat
-            )
+        steel = MagneticMaterial(
+            material_name="billet",
+            constitutive_model=steel_policy.constitutive_model,
+            Sigma=float(steel_policy.conductivity(p.initial_temperature_c + 273.15)),
+            mesh_size=p.bulk_dz_m,
+            mesh_policy=steel_policy,
+        )
+        em.add_material(steel)
+        em.define_block_label(Node(p.radius_m / 2, p.half_length_m / 2), steel)
         # Impressed-current winding: sigma=0 excludes copper eddy currents/losses.
         # J integrates to I_rms in EACH hollow turn.
         copper = MagneticMaterial(
@@ -1508,28 +1460,7 @@ def build_team36(params=None, *, output_directory=".", verbose=0,
     heat.stiffness = CellCoefficientForm(heat.stiffness, "k")
     heat.mass = CellCoefficientForm(heat.mass, "rho_cp")
     basis = Basis(em.skmesh, em.elemtype)
-    pairs = [
-        ("billet_core", "billet_skin"),
-        ("billet_end_core", "billet_end_skin"),
-        ("billet_core", "billet_end_core"),
-        ("billet_skin", "billet_end_skin"),
-    ]
-    if layout:
-        pairs = []
-        for i, a in enumerate(billet_names):
-            x0, y0, x1, y1 = patches[a]
-            for b in billet_names[i + 1 :]:
-                u0, v0, u1, v1 = patches[b]
-                if (
-                    (x1 == u0 or u1 == x0)
-                    and min(y1, v1) > max(y0, v0)
-                    or ((y1 == v0 or v1 == y0) and min(x1, u1) > max(x0, u0))
-                ):
-                    pairs.append((a, b))
-    interfaces = [
-        build_conforming_interface(basis, a, b, metric=InterfaceMetric("axisymmetric"))
-        for a, b in pairs
-    ]
+    interfaces = []  # No artificial constitutive interfaces inside the steel.
     report = {
         "em_cells": int(em.skmesh.nelements),
         "em_dofs": int(basis.N),
@@ -1537,25 +1468,12 @@ def build_team36(params=None, *, output_directory=".", verbose=0,
         "thermal_dofs": int(Basis(thermal_mesh, heat.elemtype).N),
         "order": p.order,
         "cell_type": em.mesh_cell_type,
-        "patches": {},
+        "materials": {},
     }
     report["mesh_generation"] = getattr(em, "mesh_generation_report", {})
-    for name, bounds in patches.items():
-        nodes = em.skmesh.p[:, np.unique(em.skmesh.t[:, em.skmesh.subdomains[name]])]
-        axes = [np.unique(np.round(nodes[axis], 12)) for axis in (0, 1)]
-        report["patches"][name] = {
-            "radial_cells": len(axes[0]) - 1,
-            "axial_cells": len(axes[1]) - 1,
-            "dr_max_m": float(np.max(np.diff(axes[0]))),
-            "dz_max_m": float(np.max(np.diff(axes[1]))),
-        }
+    report["materials"]["billet"] = dict(cells=len(cells), seed_regions=len(steel_policy.seed_regions))
     if p.mesh_sizing == "graded":
         report["transition"] = em.mesh_transition_report
-    if layout:
-        report["layout"] = [
-            dict(name=v.name, bounds=v.bounds, dr_m=v.dr_m, dz_m=v.dz_m, phase=v.phase)
-            for v in layout
-        ]
     setup = Team36Setup(
         p,
         em,
@@ -1569,7 +1487,6 @@ def build_team36(params=None, *, output_directory=".", verbose=0,
         sigma,
         primitive,
         billet_names,
-        layout,
     )
     if p.fixed_heat_radial_cells:
         install_fixed_heat(setup)
@@ -1897,15 +1814,13 @@ def install_local_billet(setup, plan):
     for form in (setup.em.stiffness, setup.em.mass):
         form.invalidate()
     grid = billet_grid(setup)
-    seed_patches = setup.mesh_report.pop("patches")
     counts = [dict(z_m=float(z), cells=len(grid.trace(z)[0])) for z in grid.z]
     setup.mesh_report.update(
         em_cells=int(mesh.nelements), em_dofs=int(Basis(mesh, setup.em.elemtype).N),
         quality=mesh_quality(mesh), radial_topology="independent axial rows, conforming quad transitions",
         radial_cells_by_z=counts, local_remesh_cut_z_m=float(cut),
         retained_steel_cells=len(old_steel), rebuilt_steel_cells=int(local.nelements),
-        logical_seed_patches=seed_patches,
-        patches={name: dict(cells=len(setup.em_cells),
+        materials={name: dict(cells=len(setup.em_cells),
             radial_cells_min=min(row["cells"] for row in counts),
             radial_cells_max=max(row["cells"] for row in counts))},
         seed_mesh_note="em.msh is the logical boundary seed; NPZ contains actual vertices and connectivity.",
@@ -2109,7 +2024,7 @@ def end_trace_plan(r, target, requested):
     bands = []
     for j, (a, b, size) in enumerate(merged):
         n = max(2, int(2 * np.ceil((b - a) / size * factor / 2)))
-        bands.append((f"local_{j}", a, b, np.nextafter((b - a) / n, np.inf), "logical"))
+        bands.append((a, b, np.nextafter((b - a) / n, np.inf)))
         seed.extend(np.linspace(a, b, n + 1)[:-1])
     return (np.r_[seed, r[-1]], bands)
 
@@ -2156,7 +2071,7 @@ def local_plan(
     rows = [np.interp(np.linspace(0, cv[-1], n + 1), cv, rr) for rr, cv in charts]
     rows[-1] = seed
     plan = CurieMeshPlan(
-        _patches(setup.params, bands),
+        _seed_regions(setup.params, bands),
         None,
         None,
         "local skin/Curie shell moved",
@@ -2402,7 +2317,7 @@ def _save_state(path, setup, t, field, plan, step, *, restart_data=None):
         em_t=setup.em.skmesh.t,
         heat_p=setup.heat.skmesh.p,
         heat_t=setup.heat.skmesh.t,
-        layout=json.dumps([asdict(v) for v in plan.patches]),
+        seed_regions=json.dumps([asdict(v) for v in plan.seed_regions]),
         mesh_sha256=_fingerprint(setup),
         row_z=np.asarray(plan.row_z),
         row_r=np.asarray(plan.row_r),
@@ -2423,6 +2338,27 @@ def _save_state(path, setup, t, field, plan, step, *, restart_data=None):
     temporary.replace(path)
 
 
+def saved_seed_regions(saved, parameters):
+    """Read policy geometry; migrate older named-patch checkpoints on input."""
+    if "seed_regions" in saved:
+        result = []
+        for region in json.loads(str(saved["seed_regions"])):
+            settings = dict(region["settings"])
+            structured = settings["structured"]
+            settings["structured"] = None if structured is None else StructuredMeshPolicy(**structured)
+            settings["refinements"] = tuple(BoxRefinement(**v) for v in settings["refinements"])
+            settings["regions"] = ()
+            result.append(MeshRegion(tuple(region["bounds"]), ResolvedMeshPolicy(**settings)))
+        return tuple(result)
+    # Old names/phases were meshing labels, not different steel laws.
+    return tuple(
+        MeshRegion(tuple(v["bounds"]), seed_mesh_policy(
+            parameters, v["bounds"], radial_size=v["dr_m"], axial_size=v["dz_m"]
+        ).resolve(parameters.bulk_dz_m))
+        for v in json.loads(str(saved["layout"]))
+    )
+
+
 def restore_saved_mesh(setup, saved):
     """Restore actual connectivity too; legacy files used the Gmsh seed's cells."""
     if "em_subdomains" in saved:
@@ -2430,13 +2366,13 @@ def restore_saved_mesh(setup, saved):
                       for name, cells in json.loads(str(saved["em_subdomains"])).items()}
         boundaries = {name: np.asarray(facets, dtype=int)
                       for name, facets in json.loads(str(saved["em_boundaries"])).items()}
+        names = tuple(json.loads(str(saved["billet_names"])))
+        setup.em_cells = np.sort(np.concatenate([subdomains[name] for name in names]))
+        subdomains = {name: cells for name, cells in subdomains.items() if name not in names}
+        subdomains["billet"] = setup.em_cells
         setup.em.skmesh = MeshQuad(saved["em_p"].copy(), saved["em_t"].copy(),
                                    _subdomains=subdomains, _boundaries=boundaries)
-        names = tuple(json.loads(str(saved["billet_names"])))
-        setup.em.materials = {name: value for name, value in setup.em.materials.items()
-                              if name not in setup.billet_names or name in names}
-        setup.billet_names = names
-        setup.em_cells = np.sort(np.concatenate([subdomains[name] for name in names]))
+        setup.billet_names = BILLET_NAMES
         setup.interfaces = []
     else:
         setup.em.skmesh = replace(setup.em.skmesh, doflocs=saved["em_p"].copy())
@@ -2444,6 +2380,11 @@ def restore_saved_mesh(setup, saved):
     if _fingerprint(setup) != str(saved["mesh_sha256"]):
         raise ValueError("Saved state mesh fingerprint mismatch.")
     setup.mesh_report = json.loads(str(saved["mesh_report"]))
+    setup.mesh_report.pop("patches", None)
+    setup.mesh_report.pop("logical_seed_patches", None)
+    setup.mesh_report.setdefault("materials", {}).setdefault(
+        "billet", dict(cells=len(setup.em_cells), seed_regions=len(billet_mesh_policy(setup).seed_regions))
+    )
 
 
 # ============================================================================
@@ -2485,8 +2426,8 @@ def publication_times(end=300.0, *, step=0.5, late_start=200.0, late_step=1.0):
 def remesh_state(setup, temperature, field, plan, *, output_directory):
     """Change only the EM mesh; retain the identical HeatProblem and T vector."""
     candidate = build_team36(
-        setup.params, output_directory=output_directory, billet_patches=plan.patches,
-        mesh_controls=billet_mesh_policy(setup).controls,
+        setup.params, output_directory=output_directory,
+        mesh_policy=replace(billet_mesh_policy(setup), seed_regions=plan.seed_regions),
     )
     apply_front_coordinates(candidate, plan)
     install_fixed_heat(candidate, previous=setup)
@@ -2566,12 +2507,9 @@ def run_simulation(p, c, times, destination, *, resume=False, stop_after_time=No
             first = int(saved["step"])
             temperature = saved["temperature"].copy()
             seed = saved["field"].copy()
-            patches = tuple(
-                BilletPatch(**{**v, "bounds": tuple(v["bounds"])})
-                for v in json.loads(str(saved["layout"]))
-            )
+            regions = saved_seed_regions(saved, p)
             plan = CurieMeshPlan(
-                patches,
+                regions,
                 None,
                 None,
                 "restart",
@@ -2583,8 +2521,7 @@ def run_simulation(p, c, times, destination, *, resume=False, stop_after_time=No
             setup = build_team36(
                 p,
                 output_directory=destination / f"mesh_restart_{first:04d}",
-                billet_patches=patches,
-                mesh_controls=c,
+                mesh_policy=replace(steel_mesh_policy(p, c), seed_regions=regions),
             )
             restore_saved_mesh(setup, saved)
             restart = json.loads(str(saved["restart_data"]))
@@ -2600,13 +2537,11 @@ def run_simulation(p, c, times, destination, *, resume=False, stop_after_time=No
                 setup, temperature, seed, rows, events, destination
             )
     else:
-        policy = CurieMeshPolicy(
-            p, c, Team36PaperModelA(C=p.model_c, Tc=p.curie_c), conductivity
-        )
+        policy = steel_mesh_policy(p, c)
         plan = policy.initial_plan(p.initial_temperature_c)
         setup = build_team36(
-            p, output_directory=destination / "mesh_0000", billet_patches=plan.patches,
-            mesh_controls=c,
+            p, output_directory=destination / "mesh_0000",
+            mesh_policy=replace(policy, seed_regions=plan.seed_regions),
         )
         temperature = np.full(
             Basis(setup.heat.skmesh, setup.heat.elemtype).N,
@@ -2886,19 +2821,13 @@ def load_saved_state(directory, step, *, state_path=None, mesh_directory=None):
         directory / f"state_{step:04d}.npz" if state_path is None else state_path,
         allow_pickle=False,
     ) as z:
-        patches = tuple(
-            (
-                BilletPatch(**{**v, "bounds": tuple(v["bounds"])})
-                for v in json.loads(str(z["layout"]))
-            )
-        )
+        regions = saved_seed_regions(z, p)
         setup = build_team36(
             p,
             output_directory=directory / f"post_mesh_{step:04d}"
             if mesh_directory is None
             else mesh_directory,
-            billet_patches=patches,
-            mesh_controls=controls,
+            mesh_policy=replace(steel_mesh_policy(p, controls), seed_regions=regions),
         )
         restore_saved_mesh(setup, z)
         t, a = (z["temperature"].copy(), z["field"].copy())
@@ -3907,12 +3836,10 @@ def mesh_study(destination, reference_directory=None):
         print("Restored the cold predictor for the mesh study.", flush=True)
     else:
         print("Mesh study: building/solving the cold Picard-to-Newton predictor...", flush=True)
-        policy = CurieMeshPolicy(
-            p0, c0, Team36PaperModelA(C=p0.model_c, Tc=p0.curie_c), conductivity
-        )
+        policy = steel_mesh_policy(p0, c0)
         plan = policy.initial_plan(p0.initial_temperature_c)
-        setup = build_team36(p0, output_directory=initial, billet_patches=plan.patches,
-                             mesh_controls=c0)
+        setup = build_team36(p0, output_directory=initial,
+                             mesh_policy=replace(policy, seed_regions=plan.seed_regions))
         temperature = np.full(Basis(setup.heat.skmesh, setup.heat.elemtype).N, 293.15)
         field, _ = solve_magnetic_state(setup, temperature, linear_solver=RecycledLUSolver())
         _write_json(initial / "metadata.json", dict(parameters=asdict(p0)))
@@ -3949,8 +3876,8 @@ def mesh_study(destination, reference_directory=None):
             sizing = sizing_view(setup, p, c)
             plan = local_plan(sizing, temperature, field=field)
             plan_seconds = perf_counter() - started
-            candidate = build_team36(p, output_directory=directory, billet_patches=plan.patches,
-                                     mesh_controls=c)
+            candidate = build_team36(p, output_directory=directory,
+                mesh_policy=replace(billet_mesh_policy(sizing), seed_regions=plan.seed_regions))
             apply_front_coordinates(candidate, plan)
             install_fixed_heat(candidate, previous=setup)
             seed = magnetic_seed(setup, field, Basis(candidate.em.skmesh, candidate.em.elemtype))

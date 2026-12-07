@@ -157,7 +157,7 @@ class PhysicalTagMixin:
                                 self.blocklabels[label.id].onface = tag # assign face to block label
                                 tags_TBA.append(tag)
 
-                material_tag = gmsh.model.addPhysicalGroup(2, tags_TBA, -1)
+                material_tag = gmsh.model.addPhysicalGroup(2, sorted(set(tags_TBA)), -1)
                 gmsh.model.setPhysicalName(2, material_tag, materialname)
 
             pg = gmsh.model.getPhysicalGroups()
