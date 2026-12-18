@@ -13,6 +13,7 @@ from scikit_femm.geometry.primitives import CircleArc, Geometry, Line, Node
 from scikit_femm.materials.mesh_policy import (
     BoxRefinement,
     ConstantMeshPolicy,
+    MeshRegion,
     StructuredMeshPolicy,
     resolve_mesh_policy,
 )
@@ -65,6 +66,42 @@ def _square_geometry():
     for line in lines:
         geometry.add_line(line)
     return geometry, lines
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("unit", [LengthUnit.METERS, LengthUnit.MILLIMETERS])
+def test_one_material_policy_creates_structured_seed_faces(tmp_path, unit):
+    """The caller supplies one region/label; policy subdivisions stay internal."""
+    geometry, _ = _square_geometry()
+    problem = MagneticProblem(mesh_file=str(tmp_path / "policy_regions.msh"))
+    problem.define_problem(0., unit, "planar", polyord=1)
+    try:
+        problem.create_gmsh_geometry(geometry, enclosing_bounds=(0., 0., 1., 1.))
+        gmsh.option.setNumber("General.Terminal", 0)
+        regions = tuple(
+            MeshRegion(bounds, ConstantMeshPolicy(
+                mesh_size=.2, prefer_structured=True,
+                structured=StructuredMeshPolicy(nodes_x=nx, nodes_y=9, recombine=True),
+            ).resolve(.2))
+            for bounds, nx in (((0., 0., .4, 1.), 5), ((.4, 0., 1., 1.), 7))
+        )
+        steel = Material("steel", mesh_size=.2,
+                         mesh_policy=ConstantMeshPolicy(mesh_size=.2, regions=regions))
+        problem.add_material(steel)
+        problem.define_block_label(Node(.5, .5), steel)
+        assert len(problem.blocklabels) == 1
+        problem.create_skfem_mesh(verbose=0, cell_type="quad")
+
+        assert tuple(problem.materials) == ("steel",)
+        assert tuple(problem.skmesh.subdomains) == ("steel",)
+        assert len(problem.skmesh.subdomains["steel"]) == problem.skmesh.nelements == 80
+        assert len(problem.transfinite_surfaces) == 2
+        # Both requested face widths survived material-level grouping.
+        x = np.unique(np.round(problem.skmesh.p[0] / problem.unit, 12))
+        np.testing.assert_allclose(x, np.linspace(0., 1., 11), atol=1e-12)
+    finally:
+        if gmsh.isInitialized():
+            gmsh.finalize()
 
 
 @pytest.mark.integration

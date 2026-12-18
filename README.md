@@ -36,10 +36,8 @@ python examples\magnetics\solenoid\solenoid_circuit_compare.py
 
 The import package is `scikit_femm` (distribution name `scikit-femm`). Core
 modules are under `core`, `geometry`, `mesh`, `physics`, `coupling`, `solvers`,
-`post`, and `visualization`. See [the migrated architecture](docs/refactor/architecture.md),
-[the baseline record](docs/refactor/baseline.md), and [the source audit](docs/refactor/audit.md).
+`post`, and `visualization`.
 
-The accepted migration and WP1/WP2/WP3 features are recorded in the roadmap.
 The WP4 stationary electrostatic milestone adds real scalar-potential problems
 with material-owned mesh policies, isotropic/anisotropic/external-parameter
 permittivity, volume charge, fixed-potential/normal-D/Robin boundaries and
@@ -66,7 +64,7 @@ peak phasors with `exp(+j omega t)`, or `solve_transient(times, initial_solution
 for real nondispersive backward Euler. `EQSPostprocessor` provides E, D,
 conduction/displacement currents, separated losses, charge continuity and power
 balance. Transient dispersive polarization requires an additional state law and
-is explicitly rejected. See [EQS equations and limits](docs/refactor/wp4-eqs.md).
+is explicitly rejected.
 
 ## Materials and solver
 
@@ -87,18 +85,14 @@ relaxation is honored. `step_reports` records residual, iteration/assembly/solve
 counts and elapsed time. Optional Newton uses a problem-supplied reduced
 real-block Jacobian or a numerical residual tangent, and rejects history laws
 without a validated trial/commit tangent. Numerical tangents cost O(N)
-assemblies and are intended for small research cases. See
-[WP5 comparisons and limitations](docs/refactor/wp5-solvers.md).
+assemblies and are intended for small research cases.
 
 Generic nodal/P0 sampling helpers are available from
 `scikit_femm.coupling.transfer`; conservative applications require an
 explicit conservative transfer. Optional DXF input requires
 `pip install ".[dxf]"`.
 
-Numerical limitations and unvalidated cases remain in the baseline record.
-Original source is recoverable in Git history at `fd54099`. See the
-[WP6 migration and packaging record](docs/refactor/wp6-packaging.md) and the
-[Hungarian per-file report](docs/refactor/wp5-wp4-wp6-report.hu.md).
+Original source is recoverable in Git history at `fd54099`.
 
 ## TEAM36 single-file example
 
@@ -112,9 +106,9 @@ The 44 digitized published reference curves are embedded as data.
 python examples/team36/team36.py
 ```
 
-The default run covers 300 s and prints temperatures and full-billet power
+The default lean run covers 250 s and prints temperatures and full-billet power
 at every accepted step. It automatically writes PNG/SVG plots, DAT exports
-and checkpoints to `results/team36-single-300s`. Options include `--resume`,
+and checkpoints to `results/team36-single-250s`. Options include `--resume`,
 `--export-only`, and `--end 0.4 --output results/team36-check` for a short
 check. Install the normal project dependencies before running the example.
 Earlier scenario modules, experiments and generated measurements have been

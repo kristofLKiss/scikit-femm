@@ -147,7 +147,11 @@ class TransfiniteMeshMixin:
                 material = self.materials.get(name)
                 if material is None:
                     continue
-                resolved = resolve_mesh_policy(material)
+                label = next(label for label in self.blocklabels.values()
+                             if label.onface == face and label.blockname == name)
+                resolved = resolve_mesh_policy(
+                    material, point=(label.x / self.unit, label.y / self.unit)
+                )
                 if not resolved.prefer_structured:
                     continue
                 settings = resolved.structured or StructuredMeshPolicy()

@@ -11,3 +11,4 @@ from .conforming import (
     build_conforming_interface,
 )
 from .nonconforming import StationaryInterface, build_stationary_interface
+from .quad_strip import quad_strip_mesh
