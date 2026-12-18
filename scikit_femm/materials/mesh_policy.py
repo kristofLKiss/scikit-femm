@@ -14,6 +14,77 @@ class MeshPolicyError(ValueError):
 
 
 @dataclass(frozen=True)
+class RemeshAssessment:
+    """Facts about a proposed mesh, evaluated only at an accepted state.
+
+    ``max_size_ratio`` compares actual full element widths with policy targets.
+    Counts must describe the same thing on both sides (e.g. radial cells).
+    ``redistribution_required`` means that moving coordinates or changed
+    constraints must be followed even without an increase in element count.
+    ``plan_changed=False`` prevents rebuilding an identical mesh. This object
+    contains no solver, Gmsh session, or mutable iteration state.
+    """
+
+    max_size_ratio: float = 1.0
+    current_count: int | None = None
+    requested_count: int | None = None
+    plan_changed: bool = True
+    redistribution_required: bool = False
+
+    def __post_init__(self):
+        if not isfinite(self.max_size_ratio) or self.max_size_ratio < 0:
+            raise MeshPolicyError("max_size_ratio must be finite and nonnegative.")
+        counts = (self.current_count, self.requested_count)
+        if (self.current_count is None) != (self.requested_count is None):
+            raise MeshPolicyError("Supply both current_count and requested_count, or neither.")
+        if any(c is not None and (isinstance(c, bool) or c < 1 or int(c) != c) for c in counts):
+            raise MeshPolicyError("Remesh counts must be positive integers.")
+
+
+@dataclass(frozen=True)
+class RemeshDecision:
+    """A recommendation with a reason; the coordinator performs the remesh."""
+
+    remesh: bool
+    reason: str
+
+
+@dataclass(frozen=True)
+class RemeshTrigger:
+    """Material-owned size trigger with coarsening hysteresis.
+
+    Refinement is requested when size/target exceeds ``max_size_ratio``;
+    coarsening only when current_count > coarsening_ratio * requested_count.
+    Set ``follow_distribution`` for moving grids that must track every changed
+    proposal. A required redistribution also overrides count hysteresis.
+    Evaluate only at accepted time states, never inside Newton iterations.
+    Decisions are pure: a coordinator may check before and after planning.
+    """
+
+    max_size_ratio: float = 1.0
+    coarsening_ratio: float = 1.5
+    follow_distribution: bool = False
+
+    def __post_init__(self):
+        if not isfinite(self.max_size_ratio) or self.max_size_ratio <= 0:
+            raise MeshPolicyError("Remesh max_size_ratio must be positive and finite.")
+        if not isfinite(self.coarsening_ratio) or self.coarsening_ratio < 1:
+            raise MeshPolicyError("Remesh coarsening_ratio must be finite and at least one.")
+
+    def decide(self, assessment: RemeshAssessment) -> RemeshDecision:
+        if not assessment.plan_changed:
+            return RemeshDecision(False, "mesh proposal unchanged")
+        if assessment.redistribution_required or self.follow_distribution:
+            return RemeshDecision(True, "follow changed mesh distribution")
+        if assessment.max_size_ratio > self.max_size_ratio:
+            return RemeshDecision(True, "element size exceeds policy target")
+        if (assessment.current_count is not None
+                and assessment.current_count > self.coarsening_ratio * assessment.requested_count):
+            return RemeshDecision(True, "coarsening hysteresis exceeded")
+        return RemeshDecision(False, "sizes resolved within coarsening hysteresis")
+
+
+@dataclass(frozen=True)
 class BoxRefinement:
     """Local Gmsh box refinement, expressed in model coordinates and units."""
 
@@ -195,6 +266,7 @@ class ConstantMeshPolicy:
     prefer_structured: bool = False
     structured: StructuredMeshPolicy | None = None
     regions: tuple[MeshRegion, ...] = field(default=(), kw_only=True)
+    remesh_trigger: RemeshTrigger | None = field(default=None, kw_only=True)
 
     def resolve(self, legacy_mesh_size: float) -> ResolvedMeshPolicy:
         size = float(legacy_mesh_size if self.mesh_size is None else self.mesh_size)
@@ -261,3 +333,18 @@ def evaluate_mesh_policy(material, state: MeshState) -> MeshSizeTargets:
     if sizes.shape != state.points.shape or not np.all(np.isfinite(sizes) & (sizes > 0)):
         raise MeshPolicyError("Mesh size targets must be positive, finite and match state.points.")
     return replace(targets, element_sizes=sizes)
+
+
+def evaluate_remesh_policy(material, assessment: RemeshAssessment) -> RemeshDecision:
+    """Ask the material's optional trigger; never construct or accept a field.
+
+    A resolve-only legacy policy without a trigger does not request remeshing.
+    Custom triggers may implement the same ``decide(assessment)`` contract.
+    """
+    trigger = getattr(getattr(material, "mesh_policy", None), "remesh_trigger", None)
+    if trigger is None:
+        return RemeshDecision(False, "material has no remesh trigger")
+    decision = trigger.decide(assessment)
+    if not isinstance(decision, RemeshDecision):
+        raise MeshPolicyError("Remesh triggers must return RemeshDecision.")
+    return decision

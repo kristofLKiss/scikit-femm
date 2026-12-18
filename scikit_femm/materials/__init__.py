@@ -14,6 +14,10 @@ from .mesh_policy import (
     StatefulMeshPolicy,
     ResolvedMeshPolicy,
     StructuredMeshPolicy,
+    RemeshAssessment,
+    RemeshDecision,
+    RemeshTrigger,
+    evaluate_remesh_policy,
     resolve_mesh_policy,
     evaluate_mesh_policy,
 )
@@ -31,6 +35,10 @@ __all__ = [
     "StatefulMeshPolicy",
     "ResolvedMeshPolicy",
     "StructuredMeshPolicy",
+    "RemeshAssessment",
+    "RemeshDecision",
+    "RemeshTrigger",
+    "evaluate_remesh_policy",
     "resolve_mesh_policy",
     "evaluate_mesh_policy",
 ]

@@ -4,7 +4,8 @@ Run from the repository root (Python 3.10+):
     python -u examples/team36/team36.py
     python -u examples/team36/team36.py --end 0.4 --output results/team36-smoke
     python -u examples/team36/team36.py --resume
-    python -u examples/team36/team36.py --export-only --output results/team36-single-300s
+    python -u examples/team36/team36.py --export-only --output results/team36-single-250s
+    python -u examples/team36/team36.py --mesh-preview results/team36-one-steel-250s --output results/team36-mesh-preview
     python -u examples/team36/team36.py --mesh-study --output results/team36-mesh-study
     python -u examples/team36/team36.py --mesh-profile narrow --output results/team36-narrow
     python -u examples/team36/team36.py --mesh-profile lean --end 250 --output results/team36-lean-250s
@@ -25,7 +26,8 @@ State-dependent sizing lives in the steel material's CurieMeshPolicy below.
 Its evaluate(MeshState) method returns radial/axial element-size targets;
 resolve(mesh_size) supplies the regional Gmsh seed settings. The coordinator
 samples accepted fields, reconciles targets into a conforming mesh, and
-transfers the magnetic initial guess. Remeshing and checkpoint loading
+executes the material-owned RemeshTrigger recommendation before transferring
+the magnetic initial guess. Remeshing and checkpoint loading
 reattach the recorded policy controls. The generic state/target interface
 is imported from scikit_femm.materials; the TEAM36 physical rule stays here.
 There is one physical steel material, "billet", and one user material label.
@@ -35,12 +37,12 @@ internally by the mesh backend, without cold/skin/hot material definitions.
 The physical model follows the far-air 300 s study: RMS 3500 A, 2 kHz;
 1.44 x 2.60 m air half-domain; fixed 6000-cell thermal mesh; 20 damped
 Picard iterations then Newton at t=0; Newton continuation thereafter;
-one lagged EM mesh update per interval, 3-delta Curie shell, bounded
+one lagged EM mesh update per interval, 3-delta cold-start shell, bounded
 permeability-gradient preference. The monitors are diagnostics, not
 proofs of spatial convergence. No full 300 s CLN/MOR solve is performed.
-The default air profile coarsens only the distant air mesh to 30 mm.
-Use --mesh-profile baseline for the original 20 mm air mesh. The experimental
-lean profile additionally narrows the shell after a trace reaches Curie.
+The default run is the 250 s lean case. Its far-air target is 30 mm and
+the shell narrows after a trace reaches Curie. Use --mesh-profile air for
+the original shell width, or baseline for the original 20 mm air mesh.
 The fully hot prefix next to the symmetry plane uses local radial counts.
 Conforming all-quad transitions join the unchanged cold/front mesh, with a
 guard based on two original axial row indices and even-row rounding.
@@ -94,7 +96,11 @@ from scikit_femm.materials import (
     MeshRegion,
     ResolvedMeshPolicy,
     BoxRefinement,
+    RemeshAssessment,
+    RemeshDecision,
+    RemeshTrigger,
     evaluate_mesh_policy,
+    evaluate_remesh_policy,
 )
 from scikit_femm.mesh.layered import LayeredQuadGrid, overlay_quadrature, rectangular_target_overlay
 from scikit_femm.mesh.sampling import NativeQuadSampler
@@ -276,6 +282,7 @@ class CurieMeshPlan:
     row_r: tuple = ()
     local_z: tuple = ()
     local_r: tuple = ()
+    remesh_decision: RemeshDecision | None = None
 
     @property
     def signature(self):
@@ -1160,6 +1167,7 @@ class CurieMeshPolicy:
     conductivity: object
     seed_policy: object = ConstantMeshPolicy()
     seed_regions: tuple = ()
+    remesh_trigger: RemeshTrigger = RemeshTrigger(max_size_ratio=1 + 1e-8)
 
     def resolve(self, legacy_mesh_size):
         return replace(self.seed_policy.resolve(legacy_mesh_size), regions=self.seed_regions)
@@ -2054,18 +2062,21 @@ def local_plan(
     # Equidistribute integral(1/h dr); a shared count keeps axial rows conforming.
     charts = [_density_chart(r, h) for h in hs]
     requested = int(2 * np.ceil(max((chart[-1][-1] for chart in charts)) / 2))
-    # Hysteresis avoids rebuilding for inconsequential coarsening requests.
+    # The material owns the trigger, including coarsening hysteresis. Local
+    # moving rows require redistribution even if their cell count is unchanged.
     old_count = len(grid.trace(0.)[0])
-    if (
-        previous is not None
-        and not previous.local_r
-        and not (c.local_radial_counts and details[0]["front"] is None)
-        and ratio <= 1 + 1e-08
-        and old_count <= 1.5 * requested
-    ):
-        return replace(
-            previous, reason="local radial size resolved within coarsening hysteresis"
-        )
+    material = setup.em.materials[setup.billet_names[0]]
+    assessment = RemeshAssessment(
+        max_size_ratio=ratio, current_count=old_count, requested_count=requested,
+        redistribution_required=bool(
+            previous is not None and (previous.local_r
+                or (c.local_radial_counts and details[0]["front"] is None))
+        ),
+    )
+    if previous is not None:
+        decision = evaluate_remesh_policy(material, assessment)
+        if not decision.remesh:
+            return replace(previous, reason=decision.reason, remesh_decision=decision)
     seed, bands = end_trace_plan(r, hs[-1], requested)
     n = len(seed) - 1
     rows = [np.interp(np.linspace(0, cv[-1], n + 1), cv, rr) for rr, cv in charts]
@@ -2080,7 +2091,12 @@ def local_plan(
     )
     if c.local_radial_counts:
         plan = local_strip_plan(setup, c, grid, r, samples, details, plan)
-    return plan
+    # An unchanged proposal never causes another rebuild. The coordinator only
+    # executes this policy recommendation; it does not duplicate trigger rules.
+    decision = evaluate_remesh_policy(material, replace(
+        assessment, plan_changed=previous is None or plan.signature != previous.signature,
+    ))
+    return replace(plan, remesh_decision=decision)
 
 
 def local_strip_plan(setup, c, grid, r, samples, details, shared):
@@ -2392,7 +2408,7 @@ def restore_saved_mesh(setup, saved):
 # ============================================================================
 
 
-def publication_times(end=300.0, *, step=0.5, late_start=200.0, late_step=1.0):
+def publication_times(end=250.0, *, step=0.5, late_start=200.0, late_step=1.0):
     """0.2 s through 1 s, 0.5 s through 200 s, then 1 s; exact observations."""
     if any(not np.isfinite(v) or v <= 0 for v in (end, step, late_start, late_step)):
         raise ValueError("Time limits and increments must be positive and finite.")
@@ -2479,6 +2495,7 @@ def run_simulation(p, c, times, destination, *, resume=False, stop_after_time=No
     config = dict(
         parameters=asdict(p),
         controls=asdict(c),
+        remesh_trigger=asdict(steel_mesh_policy(p, c).remesh_trigger),
         times=times.tolist(),
         phasors="RMS exp(+j omega t)",
         integrals="full billet",
@@ -2493,6 +2510,9 @@ def run_simulation(p, c, times, destination, *, resume=False, stop_after_time=No
 
     if resume:
         recorded = json.loads((destination / "metadata.json").read_text())
+        # Older runs used these exact hard-coded thresholds. Only that legacy
+        # default is supplied when metadata predates material-owned triggers.
+        recorded.setdefault("remesh_trigger", asdict(RemeshTrigger(max_size_ratio=1 + 1e-8)))
         # Older checkpoints predate local topology. Preserve their shared-row
         # policy during continuation rather than silently changing the model.
         if "local_radial_counts" not in recorded["controls"]:
@@ -2749,7 +2769,7 @@ def run_simulation(p, c, times, destination, *, resume=False, stop_after_time=No
         # Prediction uses T_n,A_n, not the unsolved mixture T_(n+1),A_n.
         next_plan = local_plan(setup, temperature, previous=plan, field=field)
         seed = field
-        if next_plan.signature != plan.signature:
+        if next_plan.remesh_decision.remesh:
             remesh_started = perf_counter()
             candidate, next_temperature, seed, transfer = remesh_state(
                 setup,
@@ -2763,6 +2783,7 @@ def run_simulation(p, c, times, destination, *, resume=False, stop_after_time=No
                     step=step + 1,
                     time_s=float(times[step + 1]),
                     reason=next_plan.reason,
+                    trigger_reason=next_plan.remesh_decision.reason,
                     required_bounds_m=next_plan.required_bounds_m,
                     transition_bounds_m=next_plan.transition_bounds_m,
                     old_em_dofs=len(field),
@@ -3235,19 +3256,20 @@ def export(directory, reference_directory=None):
                     d["time_s"],
                     d["temperature_C"],
                     style,
-                    lw=0.8,
+                    lw=1.4 if solver == "MagNet" else 0.8,
                     label=f"{solver} {which}",
                 )
         axes[0, j].plot(
-            times, column("center_c"), color="tab:orange", label="scikit-femm axis"
+            times, column("center_c"), color="tab:orange", lw=0.8, label="scikit-femm axis"
         )
         axes[0, j].plot(
-            times, column("surface_c"), color="tab:red", label="scikit-femm surface"
+            times, column("surface_c"), color="tab:red", lw=0.8, label="scikit-femm surface"
         )
         axes[1, j].plot(
             times,
             column("surface_c") - column("center_c"),
             color="tab:red",
+            lw=0.8,
             label="scikit-femm difference",
         )
         for ax in axes[:, j]:
@@ -4074,6 +4096,201 @@ def mesh_locality_report(destination, records):
         np.asarray(selected).T)
 
 
+def plot_mesh_overview(records, destination):
+    """Plot only the accepted billet meshes, with no overall title."""
+    import matplotlib.pyplot as plt
+    from matplotlib.collections import PolyCollection
+
+    fig, axes = plt.subplots(1, len(records), figsize=(3.1*len(records), 5),
+                             squeeze=False, layout="constrained")
+    for j, record in enumerate(records):
+        item = record["accepted"]
+        ax = axes[0, j]
+        ax.add_collection(PolyCollection(item["polygons"], facecolors="none",
+            edgecolors="#353b43", linewidths=0.22, rasterized=True))
+        ax.set(xlim=(0, 30), ylim=(0, 500), xlabel="Radius r [mm]")
+        ax.set_ylabel("Axial position z [mm]" if j == 0 else "")
+        ax.set_title(f"t = {record['time']:g} s\n"
+            f"{item['cells']:,} total EM cells; {item['dofs']:,} complex DOFs", fontsize=9)
+        ax.grid(False)
+    for extension in ("png", "pdf"):
+        fig.savefig(Path(destination) / f"mesh_overview.{extension}", dpi=200)
+    plt.close(fig)
+
+
+def mesh_preview(reference, destination, times):
+    """Show accepted meshes and the next policy proposal, without field solves.
+
+    Source checkpoints are read only. The exported VTU/NPZ files contain the
+    actual mapped mesh, rather than the intermediate Gmsh logical seed.
+    Colours describe sizing zones within one physical steel material.
+    """
+    import matplotlib.pyplot as plt
+    import meshio
+    from matplotlib.collections import PolyCollection
+    from matplotlib.colors import ListedColormap, BoundaryNorm
+    from matplotlib.patches import Patch
+
+    reference = Path(reference).resolve()
+    destination = Path(destination).resolve()
+    if reference == destination:
+        raise ValueError("Use a separate output directory for mesh previews.")
+    ledger = json.loads((reference / "ledger.json").read_text(encoding="utf-8"))["rows"]
+    selected = []
+    for target in times:
+        row = next((v for v in ledger if abs(v["time_s"] - target) < 1e-9), None)
+        if row is None:
+            raise ValueError(f"No accepted checkpoint at {target:g} s in {reference}.")
+        selected.append(row)
+
+    # Keep only plot arrays after each state: solver/overlap caches can be large.
+    records, report = [], []
+    colours = ["#e1e4e8", "#b9e2d4", "#83b9e6", "#f6b75f"]
+    zone_names = ["Cold bulk", "Hot bulk (T >= 770 C)", "Surface skin band", "Curie shell"]
+    cmap = ListedColormap(colours)
+    norm = BoundaryNorm(np.arange(-0.5, 4.5), 4)
+
+    def snapshot(setup, temperature, details, plan):
+        mesh = setup.em.skmesh
+        polygons = mesh.p[:, mesh.t[:, setup.em_cells]].transpose(2, 1, 0)
+        centres = polygons.mean(axis=1)
+        thermal = LayeredQuadGrid(Basis(setup.heat.skmesh, setup.heat.elemtype))
+        zone = (thermal.sample(temperature, centres.T) >= 1043.15).astype(int)
+        # Show policy bands sampled from the accepted state, not material IDs.
+        zz = np.array([v["z_m"] for v in details])
+        surface = np.interp(centres[:, 1], zz, [v["surface"][0] for v in details])
+        zone[centres[:, 0] >= surface] = 2
+        shell = np.array([v["shell"] if v["shell"] is not None else (np.nan, np.nan)
+                          for v in details])
+        inner = np.interp(centres[:, 1], zz, shell[:, 0])
+        outer = np.interp(centres[:, 1], zz, shell[:, 1])
+        zone[(centres[:, 0] >= inner) & (centres[:, 0] <= outer)] = 3
+        return dict(polygons=polygons * 1000, zones=zone,
+                    cells=int(mesh.nelements), billet_cells=len(setup.em_cells),
+                    dofs=int(Basis(mesh, setup.em.elemtype).N), plan=plan)
+
+    def save_mesh(setup, filename):
+        mesh = setup.em.skmesh
+        material_ids = np.zeros(mesh.nelements, dtype=int)
+        materials = list(mesh.subdomains)
+        for number, name in enumerate(materials, 1):
+            material_ids[mesh.subdomains[name]] = number
+        meshio.write(destination / f"{filename}.vtu", meshio.Mesh(
+            np.column_stack((mesh.p.T, np.zeros(mesh.nvertices))),
+            [("quad", mesh.t.T)], cell_data={"material_id": [material_ids]},
+        ))
+        np.savez_compressed(destination / f"{filename}.npz", em_p=mesh.p, em_t=mesh.t,
+                            billet_cells=setup.em_cells,
+                            heat_p=setup.heat.skmesh.p, heat_t=setup.heat.skmesh.t)
+        return dict(enumerate(materials, 1))
+
+    for row in selected:
+        target, step = row["time_s"], row["step"]
+        label = f"{target:g}".replace(".", "p")
+        print(f"Mesh preview: loading accepted t={target:g} s...", flush=True)
+        setup, temperature, field = load_saved_state(
+            reference, step, mesh_directory=destination / f"seed_t{label}")
+        with np.load(reference / f"state_{step:04d}.npz", allow_pickle=False) as saved:
+            plan = CurieMeshPlan(
+                seed_regions=saved_seed_regions(saved, setup.params),
+                transition_bounds_m=None, required_bounds_m=None, reason="saved accepted mesh",
+                row_z=tuple(saved["row_z"]), row_r=tuple(map(tuple, saved["row_r"])),
+                local_z=tuple(saved["local_z"]),
+                local_r=tuple(map(tuple, json.loads(str(saved["local_r"])))),
+            )
+        _, _, _, _, details = monitors(setup, temperature, field)
+        accepted = snapshot(setup, temperature, details, plan)
+        materials = save_mesh(setup, f"accepted_t{label}")
+        thermal_hash = _thermal_mesh_hash(setup)
+        thermal = setup.heat
+        heat_mesh = thermal.skmesh
+        heat_polygons = heat_mesh.p[:, heat_mesh.t].transpose(2, 1, 0) * 1000
+        heat_dofs = int(Basis(heat_mesh, thermal.elemtype).N)
+        next_plan = local_plan(setup, temperature, previous=plan, field=field)
+        decision = next_plan.remesh_decision
+        if decision.remesh:
+            candidate, _, _, _ = remesh_state(setup, temperature, field, next_plan,
+                output_directory=destination / f"proposal_seed_t{label}")
+        else:
+            candidate = setup
+        unchanged = candidate.heat is thermal and _thermal_mesh_hash(candidate) == thermal_hash
+        if not unchanged:
+            raise RuntimeError("Mesh preview changed the fixed thermal mesh.")
+        proposed = snapshot(candidate, temperature, details, next_plan)
+        proposed_materials = save_mesh(candidate, f"proposed_t{label}")
+        records.append(dict(time=target, accepted=accepted, proposed=proposed,
+                            action="Remesh" if decision.remesh else "Retain"))
+        report.append(dict(time_s=target, step=step, remesh=decision.remesh,
+            reason=decision.reason, accepted_em_cells=accepted["cells"],
+            proposed_em_cells=proposed["cells"], accepted_complex_dofs=accepted["dofs"],
+            proposed_complex_dofs=proposed["dofs"], thermal_mesh_unchanged=unchanged,
+            thermal_cells=heat_mesh.nelements, accepted_material_ids=materials,
+            proposed_material_ids=proposed_materials))
+        print(f"  {decision.reason}: {accepted['cells']} -> {proposed['cells']} EM cells; "
+              f"fixed heat: {heat_mesh.nelements} cells", flush=True)
+        del setup, candidate, thermal, field
+
+    def draw(ax, item, *, zones=False, ylim=(0, 500)):
+        collection = PolyCollection(item["polygons"],
+            facecolors=cmap(norm(item["zones"])) if zones else "none",
+            edgecolors="#353b43", linewidths=0.22, rasterized=True)
+        ax.add_collection(collection)
+        ax.set(xlim=(0, 30), ylim=ylim, xlabel="Radius r [mm]")
+        ax.grid(False)
+
+    def save_figure(fig, name):
+        fig.savefig(destination / f"{name}.png", dpi=200)
+        fig.savefig(destination / f"{name}.pdf")
+        plt.close(fig)
+
+    plot_mesh_overview(records, destination)
+
+    # Prefer the saved state with local row counts, so the real transition is visible.
+    chosen = next((v for v in records if v["accepted"]["plan"].local_r), records[-1])
+    item = chosen["accepted"]
+    plan = item["plan"]
+    fig, axes = plt.subplots(1, 3, figsize=(12, 8), layout="constrained")
+    draw(axes[0], item, zones=True)
+    axes[0].set(title=f"Accepted EM mesh at {chosen['time']:g} s", ylabel="Axial position z [mm]")
+    if plan.local_r:
+        counts = np.array([len(v)-1 for v in plan.local_r])
+        changes = np.flatnonzero(counts[1:] != counts[:-1])
+        start = 1000*plan.local_z[changes[0]] if len(changes) else 0.
+        cut = 1000*plan.local_z[-1]
+        for ax in axes[:2]:
+            ax.axhline(start, color="#703da0", ls="--", lw=1.4)
+            ax.axhline(cut, color="#703da0", lw=1.4)
+        draw(axes[1], item, zones=True, ylim=(max(0, start-8), min(500, cut+8)))
+        axes[1].set_title("Local-count transition (zoom)\n"
+                          "Purple lines bound count-changing strips")
+        axes[0].text(0.7, cut+5, "Shared cold/front mesh", fontsize=8, va="bottom",
+                     bbox=dict(facecolor="white", alpha=.85, edgecolor="none"))
+        axes[0].text(0.7, max(5, start-10), "Independent hot-row counts", fontsize=8, va="top",
+                     bbox=dict(facecolor="white", alpha=.85, edgecolor="none"))
+    else:
+        draw(axes[1], item, zones=True, ylim=(460, 500))
+        axes[1].set_title("End region (zoom)")
+    draw(axes[2], item, zones=True, ylim=(460, 500))
+    axes[2].set_title("Billet end region (zoom)")
+    handles = [Patch(facecolor=c, label=name) for c, name in zip(colours, zone_names)]
+    fig.legend(handles=handles, loc="outside lower center", ncol=4, fontsize=9)
+    fig.suptitle("Adaptive sizing zones within ONE steel material\n"
+        "Surface and Curie bands may overlap (Curie colour takes precedence). Axis scales differ.")
+    save_figure(fig, "adaptive_zones")
+
+    fig, ax = plt.subplots(figsize=(4.5, 8), layout="constrained")
+    ax.add_collection(PolyCollection(heat_polygons, facecolors="none", edgecolors=".35",
+                                    linewidths=.25, rasterized=True))
+    ax.set(xlim=(0, 30), ylim=(0, 500), xlabel="Radius r [mm]", ylabel="Axial position z [mm]",
+           title=f"Fixed thermal Q2 mesh\n{heat_mesh.nelements:,} cells; {heat_dofs:,} real DOFs\n"
+                 "Unchanged during EM adaptation")
+    save_figure(fig, "fixed_thermal_mesh")
+    _write_json(destination / "mesh_preview.json", dict(reference=str(reference),
+        field_solve_performed=False, proposal="Geometry only; an interpolated A is only a Newton seed.",
+        states=report))
+    print(f"Mesh images, VTU geometry and NPZ arrays: {destination}", flush=True)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -4081,14 +4298,14 @@ def main(argv=None):
     parser.add_argument(
         "--output",
         type=Path,
-        default=Path("results/team36-single-300s"),
+        default=Path("results/team36-single-250s"),
         help="Fresh result directory, or the existing directory with --resume.",
     )
     parser.add_argument(
         "--end",
         type=float,
-        default=300.0,
-        help="Final physical time [s] (default: 300).",
+        default=250.0,
+        help="Final physical time [s] (default: 250).",
     )
     parser.add_argument(
         "--resume",
@@ -4106,8 +4323,8 @@ def main(argv=None):
         help="Regenerate plots/DAT without solving.",
     )
     parser.add_argument(
-        "--mesh-profile", choices=("baseline", "coarse", "narrow", "air", "lean"), default="air",
-        help="EM policy (default: air); lean narrows only after Curie; coarse/narrow are aggressive trials.",
+        "--mesh-profile", choices=("baseline", "coarse", "narrow", "air", "lean"), default="lean",
+        help="EM policy (default: lean); lean narrows only after Curie; coarse/narrow are aggressive trials.",
     )
     parser.add_argument(
         "--mesh-study-reference", type=Path,
@@ -4119,6 +4336,10 @@ def main(argv=None):
     )
     parser.add_argument("--mesh-locality-study", type=Path, metavar="REFERENCE_RUN",
         help="Compare shared/local radial counts at saved 87.5, 125 and 150 s states.")
+    parser.add_argument("--mesh-preview", type=Path, metavar="REFERENCE_RUN",
+        help="Export accepted/proposed meshes and sizing-zone images; no field solve.")
+    parser.add_argument("--mesh-times", type=float, nargs="+", default=[12.5, 62.5, 125., 250.],
+        help="Exact accepted times for --mesh-preview (default: 12.5 62.5 125 250).")
     parser.add_argument("--shared-radial-count", action="store_true",
         help="Use the legacy common radial count instead of local hot-region coarsening.")
     parser.add_argument(
@@ -4140,6 +4361,9 @@ def main(argv=None):
 
     destination = args.output.resolve()
     with _output_lock(destination):
+        if args.mesh_preview:
+            mesh_preview(args.mesh_preview, destination, args.mesh_times)
+            return
         if args.mesh_locality_study:
             record_environment(destination, datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
             mesh_locality_study(destination, args.mesh_locality_study)
